@@ -53,8 +53,8 @@
   .tab[aria-selected=true] { color: var(--text); background: linear-gradient(#11606b, #0a3b43); box-shadow: inset 0 0 0 1.5px var(--cyan), inset 0 0 14px #35e3f055; text-shadow: 0 0 8px var(--glow); }
 
   /* The keys fill what's left of the screen, as many rows as the page needs. */
-  #deck { min-height: 0; display: grid; gap: 8px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
-  #deck.scroll { overflow-y: auto; grid-auto-rows: 96px; }
+  #deck { min-height: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  #deck.scroll { overflow-y: auto; grid-auto-rows: 76px; }
 
   /* A key: corner brackets on the button, a cut-cornered plate inside them (its edge, then its face). */
   .key { --b: var(--bracket); --e: var(--edge); --f1: var(--face1); --f2: var(--face2); --ink: var(--text2); --icon: #5ec9d6;
@@ -66,13 +66,28 @@
       linear-gradient(var(--b), var(--b)) 100% 100% / 14px 2px, linear-gradient(var(--b), var(--b)) 100% 100% / 2px 14px;
     background-repeat: no-repeat;
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; font: 700 13px/1.05 var(--font);
-    transition: transform .06s, filter .15s; }
+    transition: transform .06s, filter .15s; container-type: size; }
   .key::before, .key::after { content: ""; position: absolute; z-index: -1; clip-path: var(--chamfer); }
   .key::before { inset: 5px; background: var(--e); }
   .key::after { inset: 6.5px; background: linear-gradient(180deg, var(--f1), var(--f2)); }
   .key svg { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor 40%, transparent)); }
   .key .label { color: var(--ink); max-width: calc(100% - 20px); text-transform: uppercase; font-size: 14px; letter-spacing: 1.2px; }
   .key .keys { max-width: calc(100% - 20px); font: 500 10.5px ui-monospace, "JetBrains Mono", monospace; letter-spacing: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Small tiles: a smaller icon and label, and the keys line only where there's room for it. */
+  @container (max-height: 92px) {
+    .key svg { width: 22px; height: 22px; }
+    .key .label { font-size: 12px; letter-spacing: .8px; }
+    .key .keys { font-size: 9.5px; }
+    .key .pips i { height: 6px; }
+    .key .strip { height: 5px; }
+  }
+  @container (max-height: 70px) {
+    .key .keys, .key .pips, .key .strip, .key .kind { display: none; }
+  }
+  @container (max-width: 96px) {
+    .key .label { font-size: 11px; letter-spacing: .5px; }
+    .key .kind { display: none; }
+  }
   .key .kind { position: absolute; top: 11px; left: 16px; font: 700 9.5px var(--font); letter-spacing: 1.6px; color: var(--muted); text-transform: uppercase; }
   /* Five pips under a toggle, lit while it's on; a hatched strip under a held key, running while held. */
   .key .pips { display: flex; gap: 3px; margin-top: 2px; }
@@ -244,11 +259,16 @@ function drawTabs() {
 function layout(count) {
   const deck = $("deck");
   const wide = innerWidth > innerHeight;
-  const cols = wide ? Math.min(6, Math.max(3, Math.ceil(Math.sqrt(count * 1.8)))) : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(count / 1.6))));
+  // Denser than square: tiles a little wider than tall, so more fit before the page has to scroll.
+  const most = wide ? 8 : 4;
+  let cols = wide ? Math.min(most, Math.max(3, Math.ceil(Math.sqrt(count * 2.6)))) : Math.min(most, Math.max(2, Math.ceil(Math.sqrt(count / 2))));
+  // One more column when it leaves fewer empty places in the last row: 13 as 7 and 6, not 6, 6 and 1.
+  const empty = c => (c - count % c) % c;
+  if (cols < most && empty(cols + 1) < empty(cols)) cols++;
   deck.style.setProperty("--cols", cols);
   const rows = Math.ceil(count / cols);
   // The full list while editing always scrolls, with keys big enough to tap.
-  deck.classList.toggle("scroll", editing || deck.clientHeight / rows < 74);
+  deck.classList.toggle("scroll", editing || deck.clientHeight / rows < 56);
 }
 
 // The page's buttons: the Custom page in the order chosen, and while choosing, every button.
