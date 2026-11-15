@@ -65,6 +65,8 @@ public static class Catalog
         new("combat", "spaceship_defensive", "v_weapon_countermeasure_decoy_launch", "Decoy", Kind.Tap, "h", "flare"),
         new("combat", "spaceship_defensive", "v_weapon_countermeasure_noise_launch", "Noise", Kind.Tap, "j", "noise"),
         new("combat", "spaceship_radar", "v_invoke_ping", "Radar Ping", Kind.Hold, "tab", "ping"),
+        new("combat", "turret_movement", "turret_remote_cycle_prev", "Turret Back", Kind.Tap, "a", "turretback"),
+        new("combat", "turret_movement", "turret_remote_cycle_next", "Turret Next", Kind.Tap, "d", "turretnext"),
 
         new("systems", "lights_controller", "v_lights", "Lights", Kind.Toggle, "l", "light", SetOn: "v_lights_on", SetOff: "v_lights_off"),
         new("systems", "seat_general", "v_light_amplification_toggle", "Night Vision", Kind.Toggle, "ralt+l", "eye", SetOn: "v_light_amplification_on", SetOff: "v_light_amplification_off"),
