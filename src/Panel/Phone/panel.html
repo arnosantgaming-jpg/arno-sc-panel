@@ -83,7 +83,8 @@
   .key.armed .label::after { content: " · CONFIRM"; color: var(--warn); }
   @keyframes pulse { from { filter: drop-shadow(0 0 12px #f2a93b88); } to { filter: drop-shadow(0 0 2px #f2a93b44); } }
   /* Choosing the Custom page's buttons: every button, the chosen ones lit and numbered in their order. */
-  body.editing .key { opacity: .45; }
+  /* A swipe scrolls the list; only a tap picks. */
+  body.editing .key { opacity: .45; touch-action: pan-y; }
   body.editing .key.picked { opacity: 1; --b: var(--cyan); --e: var(--cyan); --f1: #10525c; --f2: #0a2f36; --ink: var(--text); --icon: var(--cyan); }
   .key .order { position: absolute; top: 9px; right: 14px; min-width: 20px; height: 20px; padding: 0 5px; font: 700 12px/20px var(--font); color: var(--bg); background: var(--cyan); clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
   #empty { grid-column: 1 / -1; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
@@ -237,7 +238,8 @@ function layout(count) {
   const cols = wide ? Math.min(6, Math.max(3, Math.ceil(Math.sqrt(count * 1.8)))) : Math.min(4, Math.max(2, Math.ceil(Math.sqrt(count / 1.6))));
   deck.style.setProperty("--cols", cols);
   const rows = Math.ceil(count / cols);
-  deck.classList.toggle("scroll", deck.clientHeight / rows < 74);
+  // The full list while editing always scrolls, with keys big enough to tap.
+  deck.classList.toggle("scroll", editing || deck.clientHeight / rows < 74);
 }
 
 // The page's buttons: the Custom page in the order chosen, and while choosing, every button.
@@ -300,9 +302,9 @@ function button(b) {
   let holding = null;
 
   el.addEventListener("pointerdown", e => {
+    if (editing) return;
     e.preventDefault();
     wake();
-    if (editing) { pick(b); return; }
     if (lampMode) {
       if (b.kind !== "toggle") return;
       b.on = !b.on;
@@ -343,6 +345,8 @@ function button(b) {
   el.addEventListener("pointerup", letGo);
   el.addEventListener("pointercancel", letGo);
   el.addEventListener("lostpointercapture", letGo);
+  // While editing, a tap (not the start of a swipe) picks, so scrolling the list adds nothing.
+  el.addEventListener("click", () => { if (editing) pick(b); });
   el.addEventListener("contextmenu", e => e.preventDefault());
   return el;
 }
