@@ -36,6 +36,14 @@
   .tool { height: 30px; padding: 0 12px; border: 1px solid var(--edge2); background: var(--face2); color: var(--text2); font: 700 12.5px var(--font); letter-spacing: 1.4px;
     clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
   .tool[aria-pressed=true] { color: var(--bg); background: var(--cyan); border-color: var(--cyan); }
+  #rotate { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; }
+  #rotate svg { width: 15px; height: 15px; flex: none; }
+  /* A phone held upright: the chip keeps only its lamp and Rotate only its icon, so the PC and ship still fit. */
+  @media (max-width: 480px) {
+    .chip { font-size: 0; gap: 0; padding: 0 8px; }
+    .tool { padding: 0 9px; }
+    #rotate span { display: none; }
+  }
 
   /* Page tabs, cut at the corners, scrolling sideways when they don't fit. */
   #tabs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; }
@@ -116,6 +124,7 @@
 <header id="top">
   <span class="chip" id="chip">Standby</span><span id="status">Connecting…</span>
   <button class="tool" id="edit" aria-pressed="false" hidden title="Choose this page's buttons">EDIT</button>
+  <button class="tool" id="rotate" title="Turn the page, even with the phone's rotation locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6M4 20v-5h5"/></svg><span>AUTO</span></button>
   <button class="tool" id="lampmode" aria-pressed="false" title="Tap toggles to match the ship's lamps, without pressing anything">LAMPS</button>
   <button class="tool" id="reset" title="Put all lamps out">RESET</button>
 </header>
@@ -435,6 +444,37 @@ $("edit").onclick = () => {
   if (editing) toast("Tap buttons to add them, in order; tap again to take one off. DONE when finished.");
   drawDeck();
 };
+
+// Turning the page by hand, for a phone with its rotation locked: auto, landscape, portrait. The
+// SC Panel app does it itself; a browser can only lock the way round while full screen.
+const ROTATIONS = ["auto", "landscape", "portrait"];
+const SHORT = { auto: "AUTO", landscape: "LAND", portrait: "PORT" };
+const app = window.ScPanelApp;
+let rotation = app ? app.rotation() : "auto";
+function showRotation() { $("rotate").querySelector("span").textContent = SHORT[rotation] || "AUTO"; }
+$("rotate").onclick = async () => {
+  buzz(8);
+  if (app) {
+    rotation = app.rotate();
+    showRotation();
+    return;
+  }
+  const next = ROTATIONS[(ROTATIONS.indexOf(rotation) + 1) % ROTATIONS.length];
+  try {
+    if (next === "auto") {
+      screen.orientation.unlock();
+      if (document.fullscreenElement) await document.exitFullscreen();
+    } else {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      await screen.orientation.lock(next);
+    }
+    rotation = next;
+    showRotation();
+  } catch {
+    toast("This browser can't turn the page. The SC Panel phone app can, even with rotation locked.");
+  }
+};
+showRotation();
 
 // A silent looping video keeps the screen on in a plain browser; the phone app keeps it on itself.
 function wake() {

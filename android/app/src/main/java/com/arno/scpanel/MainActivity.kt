@@ -2,6 +2,8 @@ package com.arno.scpanel
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -17,6 +19,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -51,6 +54,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setBackgroundColor(NAVY)
+        requestedOrientation = ROTATIONS.getValue(savedRotation())
         // Draw into the camera cutout too, rather than leave a black strip over the page.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.setDecorFitsSystemWindows(false)
@@ -67,6 +71,7 @@ class MainActivity : Activity() {
             // Holding a key on the panel must not open the text-selection menu.
             setOnLongClickListener { true }
             isLongClickable = false
+            addJavascriptInterface(Rotator(), "ScPanelApp")
             webViewClient = object : WebViewClient() {
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                     if (!request.isForMainFrame) return
@@ -93,6 +98,24 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         }
     }
+
+    /** Turns the page by hand, for when the phone's rotation is locked: auto follows the phone and its
+     *  lock; landscape and portrait follow the sensor between their two ways up, lock or not. */
+    private inner class Rotator {
+        @JavascriptInterface
+        fun rotation(): String = savedRotation()
+
+        /** The next way round, saved for next time; returns its name. */
+        @JavascriptInterface
+        fun rotate(): String {
+            val next = ROTATIONS.keys.toList().let { it[(it.indexOf(savedRotation()) + 1) % it.size] }
+            getSharedPreferences(ROTATION_PREFS, Context.MODE_PRIVATE).edit().putString("rotation", next).apply()
+            main.post { requestedOrientation = ROTATIONS.getValue(next) }
+            return next
+        }
+    }
+
+    private fun savedRotation() = getSharedPreferences(ROTATION_PREFS, Context.MODE_PRIVATE).getString("rotation", null)?.takeIf { it in ROTATIONS } ?: "auto"
 
     @Deprecated("Android 13 and later use the back callback")
     override fun onBackPressed() = back()
@@ -273,6 +296,12 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val ROTATION_PREFS = "rotation"
+        val ROTATIONS = linkedMapOf(
+            "auto" to ActivityInfo.SCREEN_ORIENTATION_FULL_USER,
+            "landscape" to ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            "portrait" to ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        )
         val NAVY = Color.parseColor("#080D16")
         val SURFACE = Color.parseColor("#101A29")
         val SURFACE2 = Color.parseColor("#152236")
