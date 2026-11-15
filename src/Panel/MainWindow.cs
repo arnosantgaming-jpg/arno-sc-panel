@@ -59,7 +59,7 @@ public sealed class MainWindow : Window
     readonly Queue<string> lines = new();
 
     readonly Dictionary<string, Control> pages = new();
-    readonly List<(string Key, Border Item, TextBlock Label)> navigation = new();
+    readonly List<(string Key, Border Tile, Avalonia.Controls.Shapes.Path Icon)> navigation = new();
     readonly Decorator page = new();
 
     public MainWindow(Settings settings, Bindings bindings, Presser presser, PhoneBoard phone, ShipWatch ships)
@@ -252,21 +252,29 @@ public sealed class MainWindow : Window
     {
         var brand = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 22, 0, 18), Spacing = 10, Children = { Logo(72), Navy.Label("Arno's SC Panel", 15, Navy.Text, FontWeight.SemiBold) } };
         brand.Children[0].HorizontalAlignment = HorizontalAlignment.Center;
-        var items = new StackPanel { Spacing = 4, Margin = new Thickness(12, 0) };
-        foreach (var (key, label, glyph) in new[] { (PhonePage, "Phone", "▣"), (ButtonsPage, "Buttons", "▦"), (KeybindsPage, "Keybinds", "⌨"), (ShipsPage, "Ships", "✦"), (ActivityPage, "Activity", "≡") })
+        var items = new StackPanel { Spacing = 4, Margin = new Thickness(10, 0) };
+        // Line icons on a 24-unit grid: a phone, a button grid, a keyboard, a ship, a chart.
+        foreach (var (key, label, about, icon) in new[]
         {
-            if (key == ShipsPage)
-                items.Children.Add(new Border { Height = 1, Background = Navy.Line, Margin = new Thickness(6, 8) });
-            var text = Navy.Label(label, 13.5, Navy.Text);
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center, Children = { new TextBlock { Text = glyph, Width = 20, FontSize = 16, TextAlignment = TextAlignment.Center, Foreground = Navy.Accent, VerticalAlignment = VerticalAlignment.Center }, text } };
-            var item = Navy.Hot(new Border { Height = 40, Padding = new Thickness(12, 0), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Child = row }, () => ShowPage(key));
-            navigation.Add((key, item, text));
+            (PhonePage, "Phone", "Phone connection and configuration", "M8 3h8v18H8zM11 18h2"),
+            (ButtonsPage, "Buttons", "Mobile control button editor", "M4 4h16v16H4zM4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"),
+            (KeybindsPage, "Keybinds", "Keyboard bindings and mappings", "M3 6h18v12H3zM6.5 9.5h1M10 9.5h1M13.5 9.5h1M17 9.5h1M6.5 12.5h1M10 12.5h1M13.5 12.5h1M17 12.5h1M8 15.5h8"),
+            (ShipsPage, "Ships", "Ship selection and profiles", "M14 4.5c2.5-1 4.5-1 5.5-0.5 0.5 1 0.5 3-0.5 5.5l-6 6-4.5-4.5zM9 10.5l-3.5 0.5-1.5 1.5 3 1M13 14.5l-0.5 3.5-1.5 1.5-1-3M7 17l-2.5 2.5M15 9a1 1 0 1 0 0.01 0"),
+            (ActivityPage, "Activity", "Input history and live events", "M4 4h16v16H4zM7 15l3-4 3 2 4-5")
+        })
+        {
+            var path = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(icon), Stroke = Navy.Text2, StrokeThickness = 1.6, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round, Width = 24, Height = 24, Stretch = Stretch.None };
+            var tile = new Border { Width = 38, Height = 38, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center, Child = new Viewbox { Width = 18, Height = 18, Child = path } };
+            var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { Navy.Label(label, 14, Navy.Text, FontWeight.SemiBold), new TextBlock { Text = about, FontSize = 11.5, Foreground = Navy.Text2, TextTrimming = TextTrimming.CharacterEllipsis } } };
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { tile, words } };
+            var item = Navy.Hot(new Border { Padding = new Thickness(8, 6), CornerRadius = new CornerRadius(8), Background = Brushes.Transparent, Child = row }, () => ShowPage(key));
+            navigation.Add((key, tile, path));
             items.Children.Add(item);
         }
 
         string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
         var foot = new TextBlock { Text = "v" + version, FontSize = 12, Foreground = Navy.Muted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
-        var side = new DockPanel { Width = 210 };
+        var side = new DockPanel { Width = 270 };
         DockPanel.SetDock(brand, Dock.Top);
         DockPanel.SetDock(foot, Dock.Bottom);
         side.Children.Add(brand);
@@ -278,12 +286,13 @@ public sealed class MainWindow : Window
     void ShowPage(string key)
     {
         page.Child = pages[key];
-        foreach (var (item, border, label) in navigation)
+        // The chosen page's tile glows in the accent; the others sit on the surface.
+        foreach (var (item, tile, icon) in navigation)
         {
             bool on = item == key;
-            border.Background = on ? Navy.AccentSoft : Brushes.Transparent;
-            border.BorderBrush = on ? Navy.AccentRim : Brushes.Transparent;
-            label.FontWeight = on ? FontWeight.SemiBold : FontWeight.Normal;
+            tile.Background = on ? Brush.Parse("#2635E3F0") : Navy.Surface2;
+            tile.BorderBrush = on ? Navy.AccentRim : Navy.Line;
+            icon.Stroke = on ? Navy.Accent : Navy.Text2;
         }
     }
 
