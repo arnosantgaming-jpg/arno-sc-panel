@@ -5,15 +5,23 @@ serves a page to phones on your Wi-Fi; each button on it presses one of your Sta
 keybinds on the PC, as if typed on the keyboard. Built the same way as Arno's A2 Toolkit's phone
 map: the same pairing, the same phone app shell.
 
-- **Pages:** Flight, Power, Combat, Systems, Mining & Salvage, Crew. Untick a page on the PC to
-  hide it on the phone.
+- **Pages:** Custom, Flight, Power, Combat, Systems, Mining & Salvage, Crew. Switch a page off
+  on the PC's Buttons page to hide it on the phone.
+- **Custom page:** tap **EDIT** on the phone and pick the buttons you want, from any page, in the
+  order you tap them.
 - **Your binds:** defaults come from the game's own `defaultProfile.xml`. Binds you changed in
   the game are read from its `actionmaps.xml` (found in Wine, Lutris and Proton prefixes, or under
   Program Files on Windows). A key typed in the PC window wins over both.
-- **Buttons:** taps; holds, which keep the key down while your finger is on it (Auto Land, NAV/SCM,
-  Space Brake, Radar Ping); toggles with a lamp; and covered buttons (Eject, Emergency Exit,
+- **Changing binds:** the game ignores edits to `actionmaps.xml`, so **Make a game profile** on
+  the Buttons page writes your changes as a control profile, `sc_panel`. Load it in the game under
+  Options → Keybindings → Control Profiles. **Spare keys** binds unbound actions to free
+  Right Ctrl keys.
+- **Buttons:** taps; holds, which keep the key down while your finger is on it (NAV/SCM,
+  Radar Ping); toggles with a lamp; and covered buttons (Eject, Emergency Exit,
   Self Destruct, Jettison) that need one tap to open the cover and a second within four seconds.
 - **Lamps:** the game doesn't say what's on, so the panel lights a toggle each time it's pressed.
+  Bind a toggle's own on and off actions (the Buttons page's **On / Off** tab) and the phone
+  sends on or off to match its lamp, so a lamp never gets out of step with the ship.
   **LAMPS** on the phone lets you tap them to match the ship without pressing anything;
   **RESET** puts them all out.
 - **Your ship:** the panel follows the game's `Game.log` and shows the ship you're piloting on
@@ -30,7 +38,8 @@ doesn't take focus away from it.
 Turn on **Open the panel to phones on this network** in the PC app, then either scan its QR
 code with the phone's camera, or install the Android app from `android/`, which finds the PC by
 itself and asks for **Allow** on the PC the first time. The Android app shows the panel full
-screen with the screen kept on.
+screen with the screen kept on. Its rotate button turns the panel by hand, even with the
+phone's rotation locked.
 
 The link is private but not encrypted, so use it on your home network. If a firewall blocks the
 phone, **Allow phones through the firewall** opens port 8767 to your home network only.
@@ -48,6 +57,8 @@ Needs the .NET 10 SDK.
 bash tools/build.sh
 bash tools/install.sh
 ```
+
+`bash tools/build.sh win-x64-portable` builds the Windows app as one exe.
 
 `SC_PANEL_DRY=1` starts it in practice mode: presses are printed instead of typed.
 `SC_PANEL_GAMELOG=<file>` reads that file instead of the game's log, to replay a saved one.

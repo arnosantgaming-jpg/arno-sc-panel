@@ -8,6 +8,7 @@
     <AssemblyName>arno-sc-panel</AssemblyName>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon Condition="$(RuntimeIdentifier.StartsWith('win'))">../../assets/icon.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
@@ -20,5 +21,9 @@
     <EmbeddedResource Include="Binds/defaults.tsv" LogicalName="defaults.tsv" />
     <EmbeddedResource Include="Phone/fonts/*.woff2" LogicalName="%(Filename)%(Extension)" />
     <Content Include="../../assets/icon.png" Link="icon.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- tools/build.sh win-x64-portable: the licences, packed into the exe. -->
+  <ItemGroup Condition="'$(PortableExtras)' != ''">
+    <Content Include="$(PortableExtras)/**" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
