@@ -36,13 +36,13 @@
   .tool { height: 30px; padding: 0 12px; border: 1px solid var(--edge2); background: var(--face2); color: var(--text2); font: 700 12.5px var(--font); letter-spacing: 1.4px;
     clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
   .tool[aria-pressed=true] { color: var(--bg); background: var(--cyan); border-color: var(--cyan); }
-  #rotate { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; }
-  #rotate svg { width: 15px; height: 15px; flex: none; }
+  #rotate, #gridset { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; }
+  #rotate svg, #gridset svg { width: 15px; height: 15px; flex: none; }
   /* A phone held upright: the chip keeps only its lamp and Rotate only its icon, so the PC and ship still fit. */
   @media (max-width: 480px) {
     .chip { font-size: 0; gap: 0; padding: 0 8px; }
     .tool { padding: 0 9px; }
-    #rotate span { display: none; }
+    #rotate span, #gridset span { display: none; }
   }
 
   /* Page tabs, cut at the corners, scrolling sideways when they don't fit. */
@@ -54,7 +54,10 @@
 
   /* The keys fill what's left of the screen, as many rows as the page needs. */
   #deck { min-height: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
-  #deck.scroll { overflow-y: auto; grid-auto-rows: 76px; }
+  #deck.scroll { overflow-y: auto; grid-auto-rows: var(--row, 76px); }
+  /* A set number of rows: whole rows at a time when the page has more. */
+  #deck.scroll.rows { scroll-snap-type: y mandatory; }
+  #deck.scroll.rows .key { scroll-snap-align: start; }
 
   /* A key: corner brackets on the button, a cut-cornered plate inside them (its edge, then its face). */
   .key { --b: var(--bracket); --e: var(--edge); --f1: var(--face1); --f2: var(--face2); --ink: var(--text2); --icon: #5ec9d6;
@@ -130,6 +133,16 @@
   .ship span { font-size: 13px; color: var(--muted); }
   .ship.now { background: linear-gradient(#10525c, #0a2f36); box-shadow: inset 0 0 0 1.5px var(--cyan); }
   .ship.now b { color: var(--cyan); }
+  /* The grid's size, under the top bar, with the keys still in view behind it. */
+  #grid { position: fixed; z-index: 4; top: calc(max(8px, env(safe-area-inset-top)) + 40px); right: max(10px, env(safe-area-inset-right)); width: min(440px, calc(100vw - 20px));
+    padding: 12px 14px 14px; background: #071318f5; box-shadow: inset 0 0 0 1px var(--cyan), 0 8px 30px #000a; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+  #grid[hidden] { display: none; }
+  #grid h2 { margin: 0 0 10px; font: 700 13px var(--font); letter-spacing: 2px; text-transform: uppercase; color: var(--text2); display: flex; align-items: center; gap: 8px; }
+  #grid h2 button { margin-left: auto; }
+  #grid .what { margin: 10px 0 6px; font-size: 12px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted); }
+  #grid .choices { display: flex; flex-wrap: wrap; gap: 5px; }
+  #grid .choices .tool { min-width: 38px; padding: 0 8px; }
+  #gridnow { margin-top: 12px; font-size: 13px; color: var(--text2); letter-spacing: 1px; }
   #banner { grid-row: 3; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
   #banner[hidden] { display: none; }
   video { position: fixed; width: 1px; height: 1px; opacity: .01; pointer-events: none; }
@@ -139,6 +152,7 @@
 <header id="top">
   <span class="chip" id="chip">Standby</span><span id="status">Connecting…</span>
   <button class="tool" id="edit" aria-pressed="false" hidden title="Choose this page's buttons">EDIT</button>
+  <button class="tool" id="gridset" aria-pressed="false" title="Columns and rows of buttons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>GRID</span></button>
   <button class="tool" id="rotate" title="Turn the page, even with the phone's rotation locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.7-5.6M20 4v5h-5M20 12a8 8 0 0 1-13.7 5.6M4 20v-5h5"/></svg><span>AUTO</span></button>
   <button class="tool" id="lampmode" aria-pressed="false" title="Tap toggles to match the ship's lamps, without pressing anything">LAMPS</button>
   <button class="tool" id="reset" title="Put all lamps out">RESET</button>
@@ -146,6 +160,12 @@
 <nav id="tabs" role="tablist"></nav>
 <main id="deck"></main>
 <section id="ships" hidden><h2>Ships you've flown<button class="tool" id="closeships">CLOSE</button></h2><div id="shiplist"></div></section>
+<section id="grid" hidden>
+  <h2><span id="gridway"></span><button class="tool" id="closegrid">DONE</button></h2>
+  <div class="what">Columns</div><div class="choices" id="gridcols"></div>
+  <div class="what">Rows on screen</div><div class="choices" id="gridrows"></div>
+  <div id="gridnow"></div>
+</section>
 <div id="banner">Connecting to SC Panel on your PC…</div>
 <div id="toast" hidden></div>
 <video id="awake" muted loop playsinline></video>
@@ -255,20 +275,49 @@ function drawTabs() {
   }));
 }
 
-// As many columns as suit the screen; rows share the height, or scroll when they'd be too small.
+// The grid's size set on this phone, for each way round: 0 is automatic.
+const GAP = 6;
+const way = () => innerWidth > innerHeight ? "wide" : "tall";
+let grid = remembered("grid", { wide: { cols: 0, rows: 0 }, tall: { cols: 0, rows: 0 } });
+
+// As many columns as suit the screen, or as set; rows share the height, or scroll when they'd be
+// too small. A set number of rows fills the screen with that many and scrolls the rest.
 function layout(count) {
   const deck = $("deck");
-  const wide = innerWidth > innerHeight;
+  const wide = way() === "wide", set = grid[way()];
   // Denser than square: tiles a little wider than tall, so more fit before the page has to scroll.
   const most = wide ? 8 : 4;
   let cols = wide ? Math.min(most, Math.max(3, Math.ceil(Math.sqrt(count * 2.6)))) : Math.min(most, Math.max(2, Math.ceil(Math.sqrt(count / 2))));
   // One more column when it leaves fewer empty places in the last row: 13 as 7 and 6, not 6, 6 and 1.
   const empty = c => (c - count % c) % c;
   if (cols < most && empty(cols + 1) < empty(cols)) cols++;
+  if (set.cols) cols = set.cols;
   deck.style.setProperty("--cols", cols);
   const rows = Math.ceil(count / cols);
+  if (set.rows) deck.style.setProperty("--row", Math.max(40, (deck.clientHeight - GAP * (set.rows - 1)) / set.rows) + "px");
+  else deck.style.removeProperty("--row");
+  deck.classList.toggle("rows", !!set.rows);
   // The full list while editing always scrolls, with keys big enough to tap.
-  deck.classList.toggle("scroll", editing || deck.clientHeight / rows < 56);
+  deck.classList.toggle("scroll", editing || (set.rows ? rows > set.rows : deck.clientHeight / rows < 56));
+  layout.now = { cols, rows };
+  if (!$("grid").hidden) drawGrid();
+}
+
+function drawGrid() {
+  const set = grid[way()];
+  $("gridway").textContent = way() === "wide" ? "Grid · Landscape" : "Grid · Portrait";
+  const choices = (box, values, now, change) => $(box).replaceChildren(...values.map(v => {
+    const b = document.createElement("button");
+    b.className = "tool";
+    b.textContent = v || "AUTO";
+    b.setAttribute("aria-pressed", v === now);
+    b.onclick = () => { change(v); remember("grid", grid); buzz(8); drawDeck(); drawGrid(); };
+    return b;
+  }));
+  choices("gridcols", [0, 2, 3, 4, 5, 6, 7, 8], set.cols, v => set.cols = v);
+  choices("gridrows", [0, 1, 2, 3, 4, 5, 6], set.rows, v => set.rows = v);
+  const now = layout.now;
+  $("gridnow").textContent = now ? `This page: ${now.cols} × ${now.rows}` + (set.rows && now.rows > set.rows ? `, ${set.rows} rows on screen, scroll for more` : "") : "";
 }
 
 // The page's buttons: the Custom page in the order chosen, and while choosing, every button.
@@ -459,6 +508,14 @@ function drawShips() {
 $("status").onclick = () => { if (!state) return; drawShips(); $("ships").hidden = false; buzz(8); };
 $("closeships").onclick = () => $("ships").hidden = true;
 addEventListener("resize", () => state && layout(shown().length));
+$("gridset").onclick = () => {
+  const open = $("grid").hidden;
+  $("grid").hidden = !open;
+  $("gridset").setAttribute("aria-pressed", open);
+  if (open) drawGrid();
+  buzz(8);
+};
+$("closegrid").onclick = () => { $("grid").hidden = true; $("gridset").setAttribute("aria-pressed", false); };
 $("edit").onclick = () => {
   edit(!editing);
   if (editing) toast("Tap buttons to add them, in order; tap again to take one off. DONE when finished.");
