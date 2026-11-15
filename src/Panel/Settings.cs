@@ -18,6 +18,8 @@ public sealed class Settings
     public List<string> ScannedLogs { get; set; } = new();
     /// <summary>Pages hidden from the phone.</summary>
     public List<string> HiddenPages { get; set; } = new();
+    /// <summary>The buttons on the Custom page, by action id, in order; chosen on the phone.</summary>
+    public List<string> Custom { get; set; } = new();
 
     public static string Folder => OperatingSystem.IsWindows()
         ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arno-sc-panel")

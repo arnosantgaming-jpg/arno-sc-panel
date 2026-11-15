@@ -18,8 +18,12 @@ public sealed record Page(string Id, string Name);
 
 public static class Catalog
 {
+    /// <summary>The page whose buttons you choose yourself, on the phone; first, so it opens there once filled.</summary>
+    public const string Custom = "custom";
+
     public static readonly Page[] Pages =
     [
+        new(Custom, "Custom"),
         new("flight", "Flight"), new("power", "Power"), new("combat", "Combat"), new("systems", "Systems"), new("work", "Mining & Salvage"), new("crew", "Crew")
     ];
 

@@ -172,6 +172,12 @@ public sealed class MainWindow : Window
                 settings.Save();
             };
             buttons.Children.Add(shown);
+            if (page.Id == Catalog.Custom)
+            {
+                buttons.Children.Add(Navy.Note(settings.Custom.Count == 0 ? "Your own page, empty for now. Choose its buttons on the phone: open Custom and tap EDIT."
+                    : $"Your own page, chosen on the phone (Custom, then EDIT): {string.Join(", ", settings.Custom.Select(id => Catalog.Find(id)?.Label ?? id))}."));
+                continue;
+            }
             buttons.Children.Add(Header());
             foreach (var action in Catalog.Actions.Where(a => a.Page == page.Id))
                 buttons.Children.Add(Row(action));

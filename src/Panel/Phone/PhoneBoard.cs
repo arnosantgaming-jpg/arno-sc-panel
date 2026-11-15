@@ -118,7 +118,12 @@ public sealed class PhoneBoard
     {
         Volatile.Write(ref lastSeen, Environment.TickCount64);
         if (method == "POST")
-            return path == "/press" ? await Dispatcher.UIThread.InvokeAsync(() => Press(query)) : PhoneReply.Text(404, "Not found");
+            return path switch
+            {
+                "/press" => await Dispatcher.UIThread.InvokeAsync(() => Press(query)),
+                "/custom" => await Dispatcher.UIThread.InvokeAsync(() => SetCustom(query)),
+                _ => PhoneReply.Text(404, "Not found")
+            };
         return path switch
         {
             "/" => new PhoneReply(200, "text/html; charset=utf-8", Resource("panel.html")),
@@ -216,15 +221,27 @@ public sealed class PhoneBoard
             flown = ships.Known.Select(k => new { code = k.Code, name = k.Name, last = k.LastFlown.ToString("yyyy-MM-dd"), sessions = k.Sessions }),
             keyboard = new { works = presser.Keyboard.Works, text = presser.Keyboard.Description },
             pages = pages.Select(p => new { id = p.Id, name = p.Name }),
-            buttons = Catalog.Actions.Where(a => pages.Any(p => a.On(p.Id))).Select(a =>
+            custom = settings.Custom,
+            // Every button, even those on hidden pages, so the Custom page can be filled from all of them.
+            buttons = Catalog.Actions.Select(a =>
             {
                 var bound = bindings.For(a);
                 var set = Set(a);
                 // The on and off keys are too long for a button; saying it switches each way is enough.
                 string keys = set != null ? "on · off keys" : bound.Text;
-                return new { id = a.Id, pages = pages.Where(p => a.On(p.Id)).Select(p => p.Id), label = a.Label, kind = a.Kind.ToString().ToLowerInvariant(), icon = a.Icon, guarded = a.Guarded, keys, usable = bound.Usable || set != null, on = lit.Contains(a.Id) };
+                var on = pages.Where(p => a.On(p.Id) || p.Id == Catalog.Custom && settings.Custom.Contains(a.Id)).Select(p => p.Id);
+                return new { id = a.Id, pages = on, home = Catalog.Pages.First(p => p.Id == a.Page).Name, label = a.Label, kind = a.Kind.ToString().ToLowerInvariant(), icon = a.Icon, guarded = a.Guarded, keys, usable = bound.Usable || set != null, on = lit.Contains(a.Id) };
             })
         };
+    }
+
+    /// <summary>Sets the Custom page's buttons, in order: ids=a,b,c from the phone.</summary>
+    PhoneReply SetCustom(IReadOnlyDictionary<string, string> query)
+    {
+        var ids = query.GetValueOrDefault("ids", "").Split(',', StringSplitOptions.RemoveEmptyEntries).Where(id => Catalog.Find(id) != null).Distinct().ToList();
+        settings.Custom = ids;
+        settings.Save();
+        return PhoneReply.Text(200, "Done");
     }
 
     /// <summary>One press on the phone: tap, down (sent again every half second while held), up,

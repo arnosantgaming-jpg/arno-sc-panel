@@ -82,6 +82,11 @@
   .key.armed { --b: var(--warn); --e: var(--warn); --f1: #3d2a0c; --f2: #241707; --ink: #ffd9a0; --icon: var(--warn); animation: pulse .7s infinite alternate; }
   .key.armed .label::after { content: " · CONFIRM"; color: var(--warn); }
   @keyframes pulse { from { filter: drop-shadow(0 0 12px #f2a93b88); } to { filter: drop-shadow(0 0 2px #f2a93b44); } }
+  /* Choosing the Custom page's buttons: every button, the chosen ones lit and numbered in their order. */
+  body.editing .key { opacity: .45; }
+  body.editing .key.picked { opacity: 1; --b: var(--cyan); --e: var(--cyan); --f1: #10525c; --f2: #0a2f36; --ink: var(--text); --icon: var(--cyan); }
+  .key .order { position: absolute; top: 9px; right: 14px; min-width: 20px; height: 20px; padding: 0 5px; font: 700 12px/20px var(--font); color: var(--bg); background: var(--cyan); clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
+  #empty { grid-column: 1 / -1; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
   body.lamps .key.toggle { --b: var(--warn); }
   body.lamps .key:not(.toggle) { opacity: .2; }
 
@@ -109,6 +114,7 @@
 <body>
 <header id="top">
   <span class="chip" id="chip">Standby</span><span id="status">Connecting…</span>
+  <button class="tool" id="edit" aria-pressed="false" hidden title="Choose this page's buttons">EDIT</button>
   <button class="tool" id="lampmode" aria-pressed="false" title="Tap toggles to match the ship's lamps, without pressing anything">LAMPS</button>
   <button class="tool" id="reset" title="Put all lamps out">RESET</button>
 </header>
@@ -187,7 +193,7 @@ const P = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name] || P.power}"/></svg>`;
 
-let state = null, page = remembered("page", "flight"), lampMode = false, failures = 0, lastShip;
+let state = null, page = remembered("page", "flight"), lampMode = false, editing = false, failures = 0, lastShip;
 const armed = new Map();
 
 function toast(text) {
@@ -219,7 +225,7 @@ function drawTabs() {
     tab.role = "tab";
     tab.textContent = p.name;
     tab.setAttribute("aria-selected", p.id === page);
-    tab.onclick = () => { page = p.id; remember("page", page); buzz(8); drawTabs(); drawDeck(); };
+    tab.onclick = () => { page = p.id; remember("page", page); buzz(8); edit(false); drawTabs(); drawDeck(); };
     return tab;
   }));
 }
@@ -234,27 +240,69 @@ function layout(count) {
   deck.classList.toggle("scroll", deck.clientHeight / rows < 74);
 }
 
+// The page's buttons: the Custom page in the order chosen, and while choosing, every button.
+function shown() {
+  if (page === "custom" && editing) return state.buttons;
+  if (page === "custom") return state.custom.map(id => state.buttons.find(b => b.id === id)).filter(Boolean);
+  return state.buttons.filter(b => b.pages.includes(page));
+}
+
 function drawDeck() {
   const deck = $("deck");
   if (!state.pages.some(p => p.id === page)) page = state.pages[0]?.id;
-  const buttons = state.buttons.filter(b => b.pages.includes(page));
+  $("edit").hidden = page !== "custom";
+  const buttons = shown();
+  if (page === "custom" && !buttons.length) {
+    const empty = document.createElement("div");
+    empty.id = "empty";
+    empty.textContent = "Your own page. Tap EDIT to choose its buttons, from every page.";
+    deck.replaceChildren(empty);
+    deck.classList.remove("scroll");
+    return;
+  }
   deck.replaceChildren(...buttons.map(button));
   layout(buttons.length);
+}
+
+function edit(on) {
+  editing = on;
+  $("edit").setAttribute("aria-pressed", on);
+  $("edit").textContent = on ? "DONE" : "EDIT";
+  document.body.classList.toggle("editing", on);
+}
+
+// Adds a button to the Custom page, at the end, or takes it off.
+async function pick(b) {
+  const before = state.custom;
+  state.custom = before.includes(b.id) ? before.filter(id => id !== b.id) : [...before, b.id];
+  buzz(10);
+  drawDeck();
+  try {
+    const reply = await fetch(link("/custom", "ids=" + encodeURIComponent(state.custom.join(","))), { method: "POST", cache: "no-store" });
+    if (!reply.ok) throw new Error();
+  } catch {
+    state.custom = before;
+    drawDeck();
+    toast("Couldn't save the page on the PC.");
+  }
 }
 
 function button(b) {
   const el = document.createElement("button");
   el.dataset.id = b.id;
-  el.className = `key ${b.kind}` + (b.on ? " on" : "") + (b.usable ? "" : " unbound") + (b.guarded ? " guarded" : "") + (armed.has(b.id) ? " armed" : "");
+  const order = editing ? state.custom.indexOf(b.id) + 1 : 0;
+  el.className = `key ${b.kind}` + (order ? " picked" : "") + (b.on && !editing ? " on" : "") + (b.usable ? "" : " unbound") + (b.guarded ? " guarded" : "") + (armed.has(b.id) ? " armed" : "");
   const foot = b.kind === "toggle" ? '<span class="pips"><i></i><i></i><i></i><i></i><i></i></span>' : b.kind === "hold" ? '<span class="strip"></span>' : "";
   el.innerHTML = `${b.kind === "hold" ? '<span class="kind">hold</span>' : ""}${icon(b.icon)}<span class="label"></span><span class="keys"></span>${foot}`;
   el.querySelector(".label").textContent = b.label;
-  el.querySelector(".keys").textContent = b.keys;
+  el.querySelector(".keys").textContent = editing ? b.home : b.keys;
+  if (order) el.insertAdjacentHTML("beforeend", `<span class="order">${order}</span>`);
   let holding = null;
 
   el.addEventListener("pointerdown", e => {
     e.preventDefault();
     wake();
+    if (editing) { pick(b); return; }
     if (lampMode) {
       if (b.kind !== "toggle") return;
       b.on = !b.on;
@@ -332,6 +380,7 @@ async function refresh() {
       if (next.ship && next.ship.page && next.pages.some(p => p.id === next.ship.page) && page !== next.ship.page) {
         page = next.ship.page;
         remember("page", page);
+        edit(false);
         drawTabs();
         drawDeck();
       }
@@ -376,7 +425,12 @@ function drawShips() {
 }
 $("status").onclick = () => { if (!state) return; drawShips(); $("ships").hidden = false; buzz(8); };
 $("closeships").onclick = () => $("ships").hidden = true;
-addEventListener("resize", () => state && layout(state.buttons.filter(b => b.pages.includes(page)).length));
+addEventListener("resize", () => state && layout(shown().length));
+$("edit").onclick = () => {
+  edit(!editing);
+  if (editing) toast("Tap buttons to add them, in order; tap again to take one off. DONE when finished.");
+  drawDeck();
+};
 
 // A silent looping video keeps the screen on in a plain browser; the phone app keeps it on itself.
 function wake() {
