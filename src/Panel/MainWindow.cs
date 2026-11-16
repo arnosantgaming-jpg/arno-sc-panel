@@ -23,6 +23,8 @@ public sealed class MainWindow : Window
     const string SwitchesTab = "switches";
 
     readonly Settings settings;
+    /// <summary>"Update to v…" in the top bar, shown when a newer release is out.</summary>
+    readonly Border updatePill = new() { IsVisible = false };
     readonly Bindings bindings;
     readonly Presser presser;
     readonly PhoneBoard phone;
@@ -165,6 +167,7 @@ public sealed class MainWindow : Window
         Rebuild();
         UpdatePhone();
         Log("Ready.");
+        Opened += async (_, _) => await CheckForUpdates();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) =>
         {
@@ -207,7 +210,7 @@ public sealed class MainWindow : Window
         buttons.Children.Add(WindowButton("□", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, "Maximise"));
         buttons.Children.Add(WindowButton("✕", Close, "Close SC Panel"));
         var phonePill = Navy.Hot(Navy.Pill(phoneDot, phonePillText), () => ShowPage(PhonePage), "The phone link");
-        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, VerticalAlignment = VerticalAlignment.Center, Children = { phonePill, buttons } };
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, VerticalAlignment = VerticalAlignment.Center, Children = { updatePill, phonePill, buttons } };
         var bar = new DockPanel { Height = 50 };
         DockPanel.SetDock(right, Dock.Right);
         bar.Children.Add(right);
@@ -272,8 +275,21 @@ public sealed class MainWindow : Window
             items.Children.Add(item);
         }
 
-        string version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
-        var foot = new TextBlock { Text = "v" + version, FontSize = 12, Foreground = Navy.Muted, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
+        var check = new Switch(settings.CheckUpdates, "Asks GitHub for the newest version number at start; nothing about you is sent.");
+        check.Changed += on =>
+        {
+            settings.CheckUpdates = on;
+            settings.Save();
+        };
+        var foot = new StackPanel
+        {
+            Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14),
+            Children =
+            {
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Children = { check, Navy.Label("Check for updates", 11.5, Navy.Text2) } },
+                new TextBlock { Text = "v" + Version, FontSize = 12, Foreground = Navy.Muted, HorizontalAlignment = HorizontalAlignment.Center }
+            }
+        };
         var side = new DockPanel { Width = 270 };
         DockPanel.SetDock(brand, Dock.Top);
         DockPanel.SetDock(foot, Dock.Bottom);
@@ -281,6 +297,21 @@ public sealed class MainWindow : Window
         side.Children.Add(foot);
         side.Children.Add(items);
         return new Border { Background = Navy.Sidebar, BorderBrush = Navy.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = side };
+    }
+
+    static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+
+    /// <summary>Asks once, at start, whether a newer version is out, and if so shows it in the top bar.</summary>
+    async Task CheckForUpdates()
+    {
+        if (!settings.CheckUpdates || await UpdateCheck.Run(Version) is not { } update)
+            return;
+        var pill = Navy.Pill(Navy.Dot(Navy.Accent), Navy.Label($"Update to v{update.Version}", 12, Navy.Accent, FontWeight.SemiBold));
+        pill.BorderBrush = Navy.AccentRim;
+        pill.Background = Navy.AccentSoft;
+        updatePill.Child = Navy.Hot(pill, () => _ = Launcher.LaunchUriAsync(new Uri(update.Page)), "Open the download page");
+        updatePill.IsVisible = true;
+        Log($"Version {update.Version} is out: {update.Page}");
     }
 
     void ShowPage(string key)

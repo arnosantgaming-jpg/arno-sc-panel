@@ -6,6 +6,8 @@ namespace ArnoSc.Panel;
 public sealed class Settings
 {
     public bool PhoneOn { get; set; } = true;
+    /// <summary>Ask GitHub for the newest version at start.</summary>
+    public bool CheckUpdates { get; set; } = true;
     public string Key { get; set; } = "";
     public List<string> Phones { get; set; } = new();
     /// <summary>Keys set in the panel, by action id, over the game's binds.</summary>
