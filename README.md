@@ -8,7 +8,9 @@ map: the same pairing, the same phone app shell.
 - **Pages:** Custom, Flight, Power, Combat, Systems, Mining & Salvage, Crew. Switch a page off
   on the PC's Buttons page to hide it on the phone.
 - **Custom page:** tap **EDIT** on the phone and pick the buttons you want, from any page, in the
-  order you tap them.
+  order you tap them. Hold one and drag it onto another to swap them.
+- **Grid:** **GRID** on the phone sets the columns and rows, for landscape and portrait apart.
+  Auto fits them to the page.
 - **Your binds:** defaults come from the game's own `defaultProfile.xml`. Binds you changed in
   the game are read from its `actionmaps.xml` (found in Wine, Lutris and Proton prefixes, or under
   Program Files on Windows). A key typed in the PC window wins over both.
@@ -43,6 +45,12 @@ phone's rotation locked.
 
 The link is private but not encrypted, so use it on your home network. If a firewall blocks the
 phone, **Allow phones through the firewall** opens port 8767 to your home network only.
+
+## Updates
+
+At start the PC app asks GitHub for the newest version number and shows **Update to v…** in
+its top bar when one is out. Nothing about you is sent; the switch under the side menu turns it
+off.
 
 ## Account risk
 
