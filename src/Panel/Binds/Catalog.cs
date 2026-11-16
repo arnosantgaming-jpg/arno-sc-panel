@@ -36,7 +36,7 @@ public static class Catalog
 
         new("flight", "spaceship_general", "v_flightready", "Flight Ready", Kind.Tap, "ralt+r", "ready"),
         new("flight", "spaceship_movement", "v_toggle_landing_system", "Landing Gear", Kind.Toggle, "n", "gear", SetOn: "v_deploy_landing_system", SetOff: "v_retract_landing_system"),
-        new("flight", "spaceship_movement", "v_atc_request", "Request Landing", Kind.Tap, "lalt+n", "tower"),
+        new("flight", "spaceship_movement", "v_atc_request", "Request ATC", Kind.Tap, "lalt+n", "tower"),
         new("flight", "spaceship_movement", "v_master_mode_cycle_long", "NAV / SCM", Kind.Hold, "b", "mode"),
         new("flight", "spaceship_movement", "v_ifcs_vector_decoupling_toggle", "Decoupled", Kind.Toggle, "c", "decouple", SetOn: "v_ifcs_vector_decoupling_on", SetOff: "v_ifcs_vector_decoupling_off"),
         new("flight", "spaceship_movement", "v_lock_rotation", "Lock Rotation", Kind.Toggle, "rshift", "lock"),
