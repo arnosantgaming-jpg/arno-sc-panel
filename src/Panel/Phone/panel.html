@@ -112,6 +112,9 @@
   /* A swipe scrolls the list; only a tap picks. */
   body.editing .key { opacity: .45; touch-action: pan-y; }
   body.editing .key.picked { opacity: 1; --b: var(--cyan); --e: var(--cyan); --f1: #10525c; --f2: #0a2f36; --ink: var(--text); --icon: var(--cyan); }
+  /* Held to move: the key lifts, and the key it would swap with lights amber. */
+  body.editing .key.lifted { transform: scale(1.06); z-index: 2; filter: drop-shadow(0 0 14px var(--glow)); }
+  body.editing .key.over { --b: var(--warn); --e: var(--warn); }
   .key .order { position: absolute; top: 9px; right: 14px; min-width: 20px; height: 20px; padding: 0 5px; font: 700 12px/20px var(--font); color: var(--bg); background: var(--cyan); clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
   #empty { grid-column: 1 / -1; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
   body.lamps .key.toggle { --b: var(--warn); }
@@ -322,10 +325,12 @@ function drawGrid() {
   $("gridnow").textContent = now ? `This page: ${now.cols} × ${now.rows}` + (set.rows && now.rows > set.rows ? `, ${set.rows} rows on screen, scroll for more` : "") : "";
 }
 
-// The page's buttons: the Custom page in the order chosen, and while choosing, every button.
+// The page's buttons: the Custom page in the order chosen, and while choosing, those first, then
+// every other button.
 function shown() {
-  if (page === "custom" && editing) return state.buttons;
-  if (page === "custom") return state.custom.map(id => state.buttons.find(b => b.id === id)).filter(Boolean);
+  const chosen = () => state.custom.map(id => state.buttons.find(b => b.id === id)).filter(Boolean);
+  if (page === "custom" && editing) return [...chosen(), ...state.buttons.filter(b => !state.custom.includes(b.id))];
+  if (page === "custom") return chosen();
   return state.buttons.filter(b => b.pages.includes(page));
 }
 
@@ -354,10 +359,24 @@ function edit(on) {
 }
 
 // Adds a button to the Custom page, at the end, or takes it off.
-async function pick(b) {
+function pick(b) {
   const before = state.custom;
   state.custom = before.includes(b.id) ? before.filter(id => id !== b.id) : [...before, b.id];
   buzz(10);
+  saveCustom(before);
+}
+
+// Swaps two of the Custom page's buttons.
+function swap(a, b) {
+  const before = state.custom, custom = [...before], i = custom.indexOf(a), j = custom.indexOf(b);
+  if (i < 0 || j < 0 || i === j) return;
+  [custom[i], custom[j]] = [custom[j], custom[i]];
+  state.custom = custom;
+  buzz(14);
+  saveCustom(before);
+}
+
+async function saveCustom(before) {
   drawDeck();
   try {
     const reply = await fetch(link("/custom", "ids=" + encodeURIComponent(state.custom.join(","))), { method: "POST", cache: "no-store" });
@@ -426,7 +445,7 @@ function button(b) {
   el.addEventListener("pointercancel", letGo);
   el.addEventListener("lostpointercapture", letGo);
   // While editing, a tap (not the start of a swipe) picks, so scrolling the list adds nothing.
-  el.addEventListener("click", () => { if (editing) pick(b); });
+  el.addEventListener("click", () => { if (editing && !drag.done) pick(b); });
   el.addEventListener("contextmenu", e => e.preventDefault());
   return el;
 }
@@ -470,8 +489,8 @@ async function refresh() {
       }
     }
     if (!$("ships").hidden) drawShips();
-    // Not while a key is held: redrawing would drop the finger's key.
-    if (changed && !document.querySelector(".key.down")) {
+    // Not while a key is held or moved: redrawing would drop the finger's key.
+    if (changed && !document.querySelector(".key.down") && !drag.el) {
       if (pagesChanged) drawTabs();
       drawDeck();
     }
@@ -510,6 +529,45 @@ function drawShips() {
 $("status").onclick = () => { if (!state) return; drawShips(); $("ships").hidden = false; buzz(8); };
 $("closeships").onclick = () => $("ships").hidden = true;
 addEventListener("resize", () => state && layout(shown().length));
+// Moving the Custom page's buttons: hold a chosen one still until it lifts, drag it onto another,
+// let go to swap them. A swipe before it lifts scrolls as usual, and a tap still picks.
+const LIFT_MS = 350;
+const drag = { el: null, id: null, timer: 0, x: 0, y: 0, lifted: false, over: null, done: false };
+function dragEnd(drop) {
+  clearTimeout(drag.timer);
+  if (drag.lifted) {
+    drag.el.classList.remove("lifted");
+    drag.over?.classList.remove("over");
+    // Its click comes after this; it mustn't also pick.
+    drag.done = true;
+    setTimeout(() => drag.done = false, 0);
+    if (drop && drag.over) swap(drag.id, drag.over.dataset.id);
+  }
+  Object.assign(drag, { el: null, id: null, lifted: false, over: null });
+}
+$("deck").addEventListener("pointerdown", e => {
+  const el = e.target.closest(".key.picked");
+  if (!editing || !el) return;
+  Object.assign(drag, { el, id: el.dataset.id, x: e.clientX, y: e.clientY, lifted: false, over: null });
+  drag.timer = setTimeout(() => { drag.lifted = true; el.classList.add("lifted"); buzz(20); }, LIFT_MS);
+});
+$("deck").addEventListener("pointermove", e => {
+  if (!drag.el) return;
+  if (!drag.lifted) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 10) dragEnd(false);
+    return;
+  }
+  const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".key.picked");
+  const target = over && over !== drag.el ? over : null;
+  if (target === drag.over) return;
+  drag.over?.classList.remove("over");
+  target?.classList.add("over");
+  drag.over = target;
+});
+$("deck").addEventListener("pointerup", () => dragEnd(true));
+$("deck").addEventListener("pointercancel", () => dragEnd(false));
+// Once lifted the finger moves the key, not the list.
+$("deck").addEventListener("touchmove", e => { if (drag.lifted) e.preventDefault(); }, { passive: false });
 $("gridset").onclick = () => {
   const open = $("grid").hidden;
   $("grid").hidden = !open;
@@ -520,7 +578,7 @@ $("gridset").onclick = () => {
 $("closegrid").onclick = () => { $("grid").hidden = true; $("gridset").setAttribute("aria-pressed", false); };
 $("edit").onclick = () => {
   edit(!editing);
-  if (editing) toast("Tap buttons to add them, in order; tap again to take one off. DONE when finished.");
+  if (editing) toast("Tap buttons to add or take off. Hold one, then drag it onto another to swap. DONE when finished.");
   drawDeck();
 };
 
