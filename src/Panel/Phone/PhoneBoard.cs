@@ -16,8 +16,13 @@ public sealed class PhoneBoard
     readonly Bindings bindings;
     readonly Presser presser;
     readonly ShipWatch ships;
+    readonly Telemetry telemetry;
     readonly Lock lampLock = new();
     readonly HashSet<string> lamps = new();
+    /// <summary>Toggles just pressed on the phone, shown the way they were pressed until the game's
+    /// telemetry agrees or a moment passes, so the lamp doesn't flick back while the game catches up.</summary>
+    readonly Dictionary<string, (bool On, long Until)> pressed = new();
+    const long PressedMs = 1500;
     PhoneServer? server;
     long lastSeen;
     // A phone app asking for the key, waiting for Allow or Deny on the PC; one at a time.
@@ -25,9 +30,10 @@ public sealed class PhoneBoard
     readonly Lock pairLock = new();
     (string Id, string Phone, bool? Allowed, DateTimeOffset At)? pairing;
 
-    public PhoneBoard(Settings settings, Bindings bindings, Presser presser, ShipWatch ships)
+    public PhoneBoard(Settings settings, Bindings bindings, Presser presser, ShipWatch ships, Telemetry telemetry)
     {
         this.ships = ships;
+        this.telemetry = telemetry;
         this.settings = settings;
         this.bindings = bindings;
         this.presser = presser;
@@ -111,7 +117,47 @@ public sealed class PhoneBoard
     public void ClearLamps()
     {
         lock (lampLock)
+        {
             lamps.Clear();
+            pressed.Clear();
+        }
+    }
+
+    /// <summary>A lamp as the phone shows it: the game's telemetry when it tells, else the phone's own
+    /// record of presses. Live says it came from the game. Called with lampLock held.</summary>
+    (bool On, bool Moving, bool Live) Shown(string id, IReadOnlyDictionary<string, Lamp> live)
+    {
+        if (!live.TryGetValue(id, out var lamp))
+            return (lamps.Contains(id), false, false);
+        if (pressed.TryGetValue(id, out var press))
+        {
+            if (press.On != lamp.On && Environment.TickCount64 < press.Until)
+                return (press.On, lamp.Moving, true);
+            pressed.Remove(id);
+        }
+        // Kept in step, so the lamps stay right if the telemetry stops.
+        if (lamp.On)
+            lamps.Add(id);
+        else
+            lamps.Remove(id);
+        return (lamp.On, lamp.Moving, true);
+    }
+
+    /// <summary>Flips a toggle's lamp for a press on the phone, and returns which way it now points.</summary>
+    bool Pressed(GameAction action)
+    {
+        var live = telemetry.Lamps;
+        lock (lampLock)
+        {
+            var (was, _, isLive) = Shown(action.Id, live);
+            if (isLive)
+                pressed[action.Id] = (!was, Environment.TickCount64 + PressedMs);
+            if (was)
+                lamps.Remove(action.Id);
+            else
+                lamps.Add(action.Id);
+            return !was;
+        }
     }
 
     async Task<PhoneReply> Answer(string method, string path, IReadOnlyDictionary<string, string> query)
@@ -209,14 +255,16 @@ public sealed class PhoneBoard
     /// <summary>The pages and buttons, with each one's keys and lamp.</summary>
     public object State()
     {
-        string[] lit;
+        var live = telemetry.Lamps;
+        Dictionary<string, (bool On, bool Moving, bool Live)> lit;
         lock (lampLock)
-            lit = lamps.ToArray();
+            lit = Catalog.Actions.Where(a => a.Kind == Kind.Toggle).ToDictionary(a => a.Id, a => Shown(a.Id, live));
         var pages = Catalog.Pages.Where(p => !settings.HiddenPages.Contains(p.Id)).ToArray();
         return new
         {
             version = PageVersion,
             computer = Environment.MachineName,
+            telemetry = telemetry.State == TelemetryState.Connected,
             ship = ships.Current is { } ship ? new { code = ship.Code, name = ship.Name, page = ship.Page } : null,
             flown = ships.Known.Select(k => new { code = k.Code, name = k.Name, last = k.LastFlown.ToString("yyyy-MM-dd"), sessions = k.Sessions }),
             keyboard = new { works = presser.Keyboard.Works, text = presser.Keyboard.Description },
@@ -230,7 +278,8 @@ public sealed class PhoneBoard
                 // The on and off keys are too long for a button; saying it switches each way is enough.
                 string keys = set != null ? "on · off keys" : bound.Text;
                 var on = pages.Where(p => a.On(p.Id) || p.Id == Catalog.Custom && settings.Custom.Contains(a.Id)).Select(p => p.Id);
-                return new { id = a.Id, pages = on, home = Catalog.Pages.First(p => p.Id == a.Page).Name, label = a.Label, kind = a.Kind.ToString().ToLowerInvariant(), icon = a.Icon, guarded = a.Guarded, keys, usable = bound.Usable || set != null, on = lit.Contains(a.Id) };
+                var lamp = lit.GetValueOrDefault(a.Id);
+                return new { id = a.Id, pages = on, home = Catalog.Pages.First(p => p.Id == a.Page).Name, label = a.Label, kind = a.Kind.ToString().ToLowerInvariant(), icon = a.Icon, guarded = a.Guarded, keys, usable = bound.Usable || set != null, on = lamp.On, moving = lamp.Moving, live = lamp.Live };
             })
         };
     }
@@ -259,7 +308,9 @@ public sealed class PhoneBoard
             return PhoneReply.Text(404, "No such button");
         if (what == "lamp")
         {
-            Flip(action);
+            // A lamp the game reports can't be set by hand: it would only flick back.
+            if (!telemetry.Lamps.ContainsKey(action.Id))
+                Flip(action);
             return PhoneReply.Text(200, "Done");
         }
 
@@ -273,13 +324,7 @@ public sealed class PhoneBoard
         if (what == "tap" && Set(action) is { } set)
         {
             // The lamp says which way to go: the game's own on or off, not its toggle.
-            bool on;
-            lock (lampLock)
-            {
-                on = !lamps.Remove(action.Id);
-                if (on)
-                    lamps.Add(action.Id);
-            }
+            bool on = Pressed(action);
             var keys = on ? set.On : set.Off;
             _ = presser.Tap($"{action.Label} {(on ? "on" : "off")}", keys);
             return PhoneReply.Text(200, "Done");
@@ -291,7 +336,7 @@ public sealed class PhoneBoard
         {
             case "tap" when action.Kind != Kind.Hold:
                 if (action.Kind == Kind.Toggle)
-                    Flip(action);
+                    Pressed(action);
                 _ = presser.Tap(action.Label, bound.Keys!);
                 break;
             case "down" when action.Kind == Kind.Hold:

@@ -21,7 +21,8 @@ map: the same pairing, the same phone app shell.
 - **Buttons:** taps; holds, which keep the key down while your finger is on it (NAV/SCM,
   Radar Ping); toggles with a lamp; and covered buttons (Eject, Emergency Exit,
   Self Destruct, Jettison) that need one tap to open the cover and a second within four seconds.
-- **Lamps:** the game doesn't say what's on, so the panel lights a toggle each time it's pressed.
+- **Lamps:** with the game's telemetry on (see [Game telemetry](#game-telemetry)), the lamps show
+  what the ship's switches really are. Without it, the panel lights a toggle each time it's pressed.
   Bind a toggle's own on and off actions (the Buttons page's **On / Off** tab) and the phone
   sends on or off to match its lamp, so a lamp never gets out of step with the ship.
   **LAMPS** on the phone lets you tap them to match the ship without pressing anything;
@@ -46,6 +47,30 @@ phone's rotation locked.
 The link is private but not encrypted, so use it on your home network. If a firewall blocks the
 phone, **Allow phones through the firewall** opens port 8767 to your home network only.
 
+## Game telemetry
+
+Star Citizen can report the ship's state to programs on the same PC. With it on, the phone's
+lamps for Power, Engines, Shields, Weapons, Landing Gear (blinking while it moves), Decoupled,
+Gimbal Lock, Lights, Night Vision and Door Locks follow the game, even after a key pressed on
+the keyboard or a switch flipped in the cockpit. The other lamps work as before.
+
+1. In the game: **Options → Comms, FOIP, VR & Head Tracking**, turn on **Game Telemetry** and
+   make a passphrase.
+2. The PC app reads the passphrase from the game's player profile by itself. Its Phone page
+   shows **Connected** under **Game telemetry**. If it can't find the profile, paste the
+   passphrase there.
+
+**HUD on another monitor:** **Open HUD** under **Game telemetry** opens a window of the
+game's readouts on the monitor you choose: speed, heading, altitude, G and boost; hull, shields
+(per side), hydrogen and quantum fuel; quantum travel with its destination and time left; the
+warning panel and power; your health, oxygen and temperature; location, armistice and
+CrimeStat; countermeasures, aUEC and the tracked contract. It opens without taking focus from
+the game. Double-click it or press F11 for full screen, Escape to leave it. It reopens where it
+was when the panel starts.
+
+The panel only reads the telemetry; presses still go through the keyboard. It stays on your
+PC and is used for nothing but the lamps. The switch under **Game telemetry** turns it off.
+
 ## Updates
 
 At start the PC app asks GitHub for the newest version number and shows **Update to v…** in
@@ -54,8 +79,10 @@ off.
 
 ## Account risk
 
-The panel only presses keys, like a macro keyboard or a stream deck; it doesn't read or change
-the game. No publisher has approved it, so use it at your own risk.
+The panel presses keys, like a macro keyboard or a stream deck, and reads the game's own
+telemetry when you turn that on in the game; it doesn't change the game. Arno's SC Panel is an
+independent, unofficial project, not made or endorsed by Cloud Imperium Games, so use it at your
+own risk.
 
 ## Build
 

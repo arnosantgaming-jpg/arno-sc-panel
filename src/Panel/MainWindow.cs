@@ -29,6 +29,11 @@ public sealed class MainWindow : Window
     readonly Presser presser;
     readonly PhoneBoard phone;
     readonly ShipWatch ships;
+    readonly Telemetry telemetry;
+    readonly TextBlock telemetryStatus = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+    HudWindow? hud;
+    readonly ComboBox hudScreen = new() { MinWidth = 260 };
+    Border? hudButton;
 
     readonly Image code = new() { Width = 176, Height = 176 };
     readonly Border codeFrame;
@@ -64,8 +69,9 @@ public sealed class MainWindow : Window
     readonly List<(string Key, Border Tile, Avalonia.Controls.Shapes.Path Icon)> navigation = new();
     readonly Decorator page = new();
 
-    public MainWindow(Settings settings, Bindings bindings, Presser presser, PhoneBoard phone, ShipWatch ships)
+    public MainWindow(Settings settings, Bindings bindings, Presser presser, PhoneBoard phone, ShipWatch ships, Telemetry telemetry)
     {
+        this.telemetry = telemetry;
         this.settings = settings;
         this.bindings = bindings;
         this.presser = presser;
@@ -168,11 +174,39 @@ public sealed class MainWindow : Window
         UpdatePhone();
         Log("Ready.");
         Opened += async (_, _) => await CheckForUpdates();
+        Opened += (_, _) =>
+        {
+            FillScreens();
+            if (settings.HudOpen)
+                OpenHud();
+        };
+        Closed += (_, _) => hud?.Close();
+        // Logged by the window's timer, so a change before the window opened isn't missed.
+        TelemetryState? logged = null;
+        void LogTelemetry()
+        {
+            var state = telemetry.State;
+            if (state == logged)
+                return;
+            // Waiting is where it starts and where it goes between games: only worth saying after being connected.
+            if (logged != null || state != TelemetryState.Waiting)
+                Log(state switch
+                {
+                    TelemetryState.Connected => "Telemetry connected: lamps follow the game.",
+                    TelemetryState.Refused => "Telemetry: the game refused the passphrase.",
+                    TelemetryState.NoPassphrase => "Telemetry: the game has no passphrase yet.",
+                    TelemetryState.NoProfile => "Telemetry: the game's profile wasn't found, so its passphrase can't be read.",
+                    TelemetryState.Off => "Telemetry off.",
+                    _ => "Telemetry: waiting for the game."
+                });
+            logged = state;
+        }
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) =>
         {
             UpdatePhone();
             WatchBinds();
+            LogTelemetry();
         };
         timer.Start();
         Closed += (_, _) => timer.Stop();
@@ -376,9 +410,72 @@ public sealed class MainWindow : Window
         var keyboard = new TextBlock { Text = presser.Keyboard.Description, FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = presser.Keyboard.Works ? Navy.Success : Navy.Danger };
         var game = Navy.Card("Game", shipCardText, keyboard,
             Navy.Button("Put all lamps out", () => { phone.ClearLamps(); Log("Lamps put out."); }, "For when the phone's lamps no longer match the ship"),
-            Navy.Note("The ship shows within a minute of sitting in its pilot seat, from the game's log. Lamps light on the phone as you press toggles; toggles with on and off keys always match what they sent."));
+            Navy.Note("The ship shows within a minute of sitting in its pilot seat, from the game's log. Without the game's telemetry, lamps light on the phone as you press toggles; toggles with on and off keys always match what they sent."));
 
-        return Scrolled(new StackPanel { Spacing = 12, Children = { Navy.Title("Phone", "Your phone as a control panel for Star Citizen, over your home Wi-Fi."), connect, game } });
+        var useTelemetry = new Switch(settings.Telemetry, "Read the lamps from the game's telemetry");
+        useTelemetry.Changed += on =>
+        {
+            settings.Telemetry = on;
+            settings.Save();
+            telemetry.Retry();
+        };
+        var telemetryHead = new DockPanel();
+        DockPanel.SetDock(useTelemetry, Dock.Right);
+        telemetryHead.Children.Add(useTelemetry);
+        telemetryHead.Children.Add(Navy.Label("Light the phone's lamps from the game", 13, Navy.Text));
+        var passphrase = new TextBox { Text = settings.TelemetryPassphrase, PasswordChar = '•', PlaceholderText = "Read from the game", Width = 260, HorizontalAlignment = HorizontalAlignment.Left };
+        void UsePassphrase()
+        {
+            string text = passphrase.Text?.Trim() ?? "";
+            if (text.Length > 0 && Telemetry.Clean(text) == null)
+            {
+                Log("That passphrase can't be right: the game's are up to 128 plain characters.");
+                return;
+            }
+            settings.TelemetryPassphrase = text;
+            settings.Save();
+            telemetry.Retry();
+            Log(text.Length > 0 ? "Telemetry passphrase set." : "Telemetry passphrase: read from the game.");
+        }
+        passphrase.KeyDown += (_, e) =>
+        {
+            if (e.Key == Avalonia.Input.Key.Enter)
+                UsePassphrase();
+        };
+        var passphraseRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { passphrase, Navy.Button("Use", UsePassphrase, "Leave the box empty to read the passphrase from the game's profile") } };
+        hudButton = Navy.Button(hud != null ? "Close HUD" : "Open HUD", () => { if (hud != null) CloseHud(); else OpenHud(); }, "The game's readouts in a window of their own");
+        hudScreen.SelectionChanged += (_, _) =>
+        {
+            if (hudScreen.SelectedItem is ComboBoxItem { Tag: string corner } && corner != settings.HudScreen)
+            {
+                settings.HudScreen = corner;
+                settings.Save();
+                if (hud != null)
+                {
+                    CloseHud();
+                    OpenHud();
+                }
+            }
+        };
+        var hudFull = new Switch(settings.HudFullScreen, "Fill the whole monitor");
+        hudFull.Changed += on =>
+        {
+            settings.HudFullScreen = on;
+            settings.Save();
+            hud?.FullScreen(on);
+        };
+        var hudRow = new WrapPanel
+        {
+            Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 8,
+            Children = { hudButton, hudScreen, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { hudFull, Navy.Label("Full screen", 12.5, Navy.Text2) } } }
+        };
+        var telemetryCard = Navy.Card("Game telemetry", telemetryHead, telemetryStatus, passphraseRow,
+            Navy.Label("HUD on another monitor", 13, Navy.Text), hudRow,
+            Navy.Note("The HUD shows flight, ship, quantum travel, the warning panel, power, your vitals and the tracked contract, from the game's telemetry. It opens without taking the game's focus. Double-click it or press F11 for full screen; Escape leaves full screen."),
+            Navy.Note("Star Citizen reports what the ship's switches are (power, engines, shields, weapons, gear, decoupled, gimbal lock, lights, night vision, door locks) to programs on this PC. Turn it on in the game: Options, Comms, FOIP, VR & Head Tracking, Game Telemetry, and make a passphrase there. The panel reads the passphrase from the game's profile by itself. Lamps the game doesn't report work as before. The panel only reads; presses still go through the keyboard, and nothing leaves this PC."),
+            Navy.Note("Arno's SC Panel is an independent, unofficial project, not made or endorsed by Cloud Imperium Games."));
+
+        return Scrolled(new StackPanel { Spacing = 12, Children = { Navy.Title("Phone", "Your phone as a control panel for Star Citizen, over your home Wi-Fi."), connect, game, telemetryCard } });
     }
 
     Control ButtonsView()
@@ -474,8 +571,56 @@ public sealed class MainWindow : Window
         }
     }
 
+    /// <summary>Lists the monitors to put the HUD on, the one chosen before first, else one that isn't this window's.</summary>
+    void FillScreens()
+    {
+        var all = Screens.All;
+        var items = all.Select((screen, i) => new ComboBoxItem
+        {
+            Content = $"Monitor {i + 1}: {screen.Bounds.Width} × {screen.Bounds.Height}{(screen.IsPrimary ? " (main)" : "")}",
+            Tag = $"{screen.Bounds.X},{screen.Bounds.Y}"
+        }).ToList();
+        hudScreen.ItemsSource = items;
+        var here = Screens.ScreenFromWindow(this);
+        var chosen = items.FirstOrDefault(item => (string)item.Tag! == settings.HudScreen)
+            ?? items.FirstOrDefault(item => here == null || (string)item.Tag! != $"{here.Bounds.X},{here.Bounds.Y}")
+            ?? items.FirstOrDefault();
+        hudScreen.SelectedItem = chosen;
+        hudScreen.IsVisible = items.Count > 1;
+    }
+
+    void OpenHud()
+    {
+        if (hud != null)
+            return;
+        var screen = Screens.All.FirstOrDefault(s => $"{s.Bounds.X},{s.Bounds.Y}" == (hudScreen.SelectedItem as ComboBoxItem)?.Tag as string);
+        hud = new HudWindow(telemetry);
+        hud.Closed += (_, _) =>
+        {
+            hud = null;
+            if (hudButton?.Child is TextBlock closedText)
+                closedText.Text = "Open HUD";
+            // Closed by hand, not by the panel quitting: it stays closed next start.
+            if (IsVisible)
+            {
+                settings.HudOpen = false;
+                settings.Save();
+            }
+        };
+        hud.ShowOn(screen, settings.HudFullScreen);
+        if (hudButton?.Child is TextBlock text)
+            text.Text = "Close HUD";
+        settings.HudOpen = true;
+        settings.Save();
+        Log("HUD opened.");
+    }
+
+    void CloseHud() => hud?.Close();
+
     void UpdatePhone()
     {
+        telemetryStatus.Text = telemetry.Describe();
+        telemetryStatus.Foreground = telemetry.State switch { TelemetryState.Connected => Navy.Success, TelemetryState.Refused => Navy.Danger, TelemetryState.Off => Navy.Text2, _ => Navy.Warning };
         string? url = phone.Link;
         if (code.Tag as string != url)
         {

@@ -98,6 +98,9 @@
   .key .strip { width: 55%; height: 7px; margin-top: 2px; background: repeating-linear-gradient(115deg, var(--edge2) 0 4px, transparent 4px 8px); }
   .key.on { --b: var(--cyan); --e: var(--cyan); --f1: #10525c; --f2: #0a2f36; --ink: var(--text); --icon: var(--cyan); filter: drop-shadow(0 0 8px var(--glow)); }
   .key.on .pips i { background: var(--cyan); box-shadow: 0 0 5px var(--cyan); }
+  /* Still moving there, as landing gear does for a few seconds: the pips blink. */
+  .key.moving .pips i { animation: blink .5s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: .25; } }
   .key.down { --b: var(--cyan); --e: var(--cyan); --f1: #137080; --f2: #0b3a43; --ink: #fff; --icon: #9ff6fc; transform: scale(.965); filter: drop-shadow(0 0 12px var(--glow)); }
   .key.down .strip { background: repeating-linear-gradient(115deg, var(--cyan) 0 4px, transparent 4px 8px) 0 0 / 16px 100%; animation: spool .5s linear infinite; }
   @keyframes spool { to { background-position: 16px 0; } }
@@ -117,7 +120,9 @@
   body.editing .key.over { --b: var(--warn); --e: var(--warn); }
   .key .order { position: absolute; top: 9px; right: 14px; min-width: 20px; height: 20px; padding: 0 5px; font: 700 12px/20px var(--font); color: var(--bg); background: var(--cyan); clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px); }
   #empty { grid-column: 1 / -1; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
-  body.lamps .key.toggle { --b: var(--warn); }
+  body.lamps .key.toggle:not(.live) { --b: var(--warn); }
+  /* Lamps the game reports itself can't be set by hand. */
+  body.lamps .key.toggle.live { opacity: .2; }
   body.lamps .key:not(.toggle) { opacity: .2; }
 
   #toast { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(92vw, 520px); padding: 10px 16px;
@@ -392,7 +397,7 @@ function button(b) {
   const el = document.createElement("button");
   el.dataset.id = b.id;
   const order = editing ? state.custom.indexOf(b.id) + 1 : 0;
-  el.className = `key ${b.kind}` + (order ? " picked" : "") + (b.on && !editing ? " on" : "") + (b.usable ? "" : " unbound") + (b.guarded ? " guarded" : "") + (armed.has(b.id) ? " armed" : "");
+  el.className = `key ${b.kind}` + (order ? " picked" : "") + (b.on && !editing ? " on" : "") + (b.moving && !editing ? " moving" : "") + (b.live ? " live" : "") + (b.usable ? "" : " unbound") + (b.guarded ? " guarded" : "") + (armed.has(b.id) ? " armed" : "");
   const foot = b.kind === "toggle" ? '<span class="pips"><i></i><i></i><i></i><i></i><i></i></span>' : b.kind === "hold" ? '<span class="strip"></span>' : "";
   el.innerHTML = `${b.kind === "hold" ? '<span class="kind">hold</span>' : ""}${icon(b.icon)}<span class="label"></span><span class="keys"></span>${foot}`;
   el.querySelector(".label").textContent = b.label;
@@ -406,6 +411,7 @@ function button(b) {
     wake();
     if (lampMode) {
       if (b.kind !== "toggle") return;
+      if (b.live) { toast(`${b.label} follows the game by itself.`); return; }
       b.on = !b.on;
       el.classList.toggle("on", b.on);
       buzz(10);
@@ -497,7 +503,8 @@ async function refresh() {
   } catch {
     if (++failures > 1) status("Can't reach the PC…", "bad");
   } finally {
-    setTimeout(refresh, document.hidden ? 5000 : 1500);
+    // Quicker while the game reports its lamps, so a switch flipped in the cockpit shows soon.
+    setTimeout(refresh, document.hidden ? 5000 : state && state.telemetry ? 500 : 1500);
   }
 }
 

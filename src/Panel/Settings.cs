@@ -8,6 +8,14 @@ public sealed class Settings
     public bool PhoneOn { get; set; } = true;
     /// <summary>Ask GitHub for the newest version at start.</summary>
     public bool CheckUpdates { get; set; } = true;
+    /// <summary>Read the lamps from the game's own telemetry when it's on in the game.</summary>
+    public bool Telemetry { get; set; } = true;
+    /// <summary>The game's telemetry passphrase when pasted in the panel; empty to read it from the game's profile.</summary>
+    public string TelemetryPassphrase { get; set; } = "";
+    /// <summary>The HUD window: open at start, on which monitor (its top-left corner, "x,y"), and full screen.</summary>
+    public bool HudOpen { get; set; }
+    public string? HudScreen { get; set; }
+    public bool HudFullScreen { get; set; } = true;
     public string Key { get; set; } = "";
     public List<string> Phones { get; set; } = new();
     /// <summary>Keys set in the panel, by action id, over the game's binds.</summary>

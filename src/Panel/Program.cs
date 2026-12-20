@@ -51,15 +51,17 @@ public sealed class App : Application
             var bindings = new Bindings(settings.Binds, settings.BindsFile);
             var presser = new Presser(Keyboard.Open());
             var ships = new ShipWatch(bindings.File, settings, action => Avalonia.Threading.Dispatcher.UIThread.Post(action));
-            var phone = new PhoneBoard(settings, bindings, presser, ships);
+            var telemetry = new Telemetry(settings, () => bindings.File is { } file && File.Exists(file) ? file : Bindings.Find());
+            var phone = new PhoneBoard(settings, bindings, presser, ships, telemetry);
             if (settings.PhoneOn)
                 phone.Start();
-            desktop.MainWindow = new MainWindow(settings, bindings, presser, phone, ships);
+            desktop.MainWindow = new MainWindow(settings, bindings, presser, phone, ships, telemetry);
             desktop.Exit += (_, _) =>
             {
                 phone.Stop();
                 presser.Dispose();
                 ships.Dispose();
+                telemetry.Dispose();
             };
         }
 
