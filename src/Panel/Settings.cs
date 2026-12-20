@@ -12,10 +12,14 @@ public sealed class Settings
     public bool Telemetry { get; set; } = true;
     /// <summary>The game's telemetry passphrase when pasted in the panel; empty to read it from the game's profile.</summary>
     public string TelemetryPassphrase { get; set; } = "";
+    /// <summary>Switch the phone's page when the seat's mode changes in the game (flight, combat, mining, salvage).</summary>
+    public bool ModePages { get; set; } = true;
     /// <summary>The HUD window: open at start, on which monitor (its top-left corner, "x,y"), and full screen.</summary>
     public bool HudOpen { get; set; }
     public string? HudScreen { get; set; }
     public bool HudFullScreen { get; set; } = true;
+    /// <summary>Draw the ship you're in from the RSI website's Holoviewer model, downloaded once per ship.</summary>
+    public bool Holograms { get; set; } = true;
     public string Key { get; set; } = "";
     public List<string> Phones { get; set; } = new();
     /// <summary>Keys set in the panel, by action id, over the game's binds.</summary>

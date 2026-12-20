@@ -75,9 +75,28 @@ public sealed class HudState
     public long Uec { get; private set; }
     public uint CrimeStat { get; private set; }
     public string? Player { get; private set; }
+    /// <summary>The seat's operator mode: 2 flight, 3 combat, 4 turret, 5 missiles, 6 scanning, 7 mining,
+    /// 8 quantum navigation, 9 refuelling, 11 salvage; 0 when not seated or none is chosen.</summary>
+    public int OperatorMode { get; private set; }
+    /// <summary>1 pilot, 2 turret gunner, 3 other crew; 0 when not seated.</summary>
+    public int CrewRole { get; private set; }
     /// <summary>Whether a contract is tracked, and its details when this frame carries them.</summary>
     public bool Tracking { get; private set; }
     public Contract? Contract { get; set; }
+
+    /// <summary>The phone page that suits the seat's mode, if one does.</summary>
+    public string? ModePage => OperatorMode switch
+    {
+        2 or 8 => "flight",
+        3 or 4 or 5 => "combat",
+        6 => "systems",
+        7 or 11 => "work",
+        _ => CrewRole == 2 ? "combat" : null
+    };
+
+    public string? MasterName => MasterMode switch { 1 => "NAV", 2 => "SCM", 3 => "STEALTH", _ => null };
+
+    public string? QuantumName => Quantum switch { 1 => "OFF", 2 => "READY", 3 => "ALIGNING", 4 => "TRAVELING", 5 => "COOLDOWN", _ => null };
 
     public static HudState Decode(ReadOnlySpan<byte> frame)
     {
@@ -244,7 +263,9 @@ public sealed class HudState
         for (var s = new Wire(state); s.Next();)
             switch (s.Field)
             {
+                case 2: CrewRole = (int)s.Value; break;
                 case 4: Uec = (long)s.Value; break;
+                case 5: OperatorMode = (int)s.Value; break;
                 case 6:
                     var places = new List<string>();
                     for (var l = new Wire(s.Bytes); l.Next();)

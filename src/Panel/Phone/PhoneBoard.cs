@@ -256,6 +256,11 @@ public sealed class PhoneBoard
     public object State()
     {
         var live = telemetry.Lamps;
+        var hud = telemetry.Hud is { InGame: true } inGame ? inGame : null;
+        // The game's own name for the ship, as soon as you sit; else the one from its log.
+        var ship = hud is { InVehicle: true, Ship: { Length: > 0 } named }
+            ? new { code = named, name = named, page = ShipWatch.Page(named) }
+            : ships.Current is { } logged ? new { code = logged.Code, name = logged.Name, page = logged.Page } : null;
         Dictionary<string, (bool On, bool Moving, bool Live)> lit;
         lock (lampLock)
             lit = Catalog.Actions.Where(a => a.Kind == Kind.Toggle).ToDictionary(a => a.Id, a => Shown(a.Id, live));
@@ -265,7 +270,26 @@ public sealed class PhoneBoard
             version = PageVersion,
             computer = Environment.MachineName,
             telemetry = telemetry.State == TelemetryState.Connected,
-            ship = ships.Current is { } ship ? new { code = ship.Code, name = ship.Name, page = ship.Page } : null,
+            ship,
+            // What the game reports, for the strip over the buttons; null without telemetry.
+            game = hud == null ? null : new
+            {
+                vehicle = hud.InVehicle,
+                page = settings.ModePages ? hud.ModePage : null,
+                master = hud.InVehicle ? hud.MasterName : null,
+                spooled = hud.Spooled,
+                quantum = hud.InVehicle ? hud.QuantumName : null,
+                speed = hud.InVehicle ? hud.Speed : null,
+                fuel = hud.InVehicle ? hud.Fuel : null,
+                quantumFuel = hud.InVehicle ? hud.QuantumFuel : null,
+                shields = hud.InVehicle ? hud.Shields : null,
+                hull = hud.InVehicle ? hud.Hull : null,
+                health = hud.HasPlayer && hud.HealthMax > 0 ? hud.Health / hud.HealthMax : null,
+                warnings = hud.InVehicle
+                    ? HudState.WarningNames.Select((name, i) => (name, w: hud.Warnings[i])).Where(x => x.w >= Warning.MinorFlashing)
+                        .Select(x => new { x.name, major = x.w >= Warning.MajorFlashing, flashing = x.w is Warning.MinorFlashing or Warning.MajorFlashing })
+                    : null
+            },
             flown = ships.Known.Select(k => new { code = k.Code, name = k.Name, last = k.LastFlown.ToString("yyyy-MM-dd"), sessions = k.Sessions }),
             keyboard = new { works = presser.Keyboard.Works, text = presser.Keyboard.Description },
             pages = pages.Select(p => new { id = p.Id, name = p.Name }),

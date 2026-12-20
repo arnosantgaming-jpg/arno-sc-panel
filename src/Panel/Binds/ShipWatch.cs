@@ -209,7 +209,7 @@ public sealed partial class ShipWatch : IDisposable
     }
 
     /// <summary>The phone page that suits the ship's job, when it has one.</summary>
-    static string? Page(string code) => Regex.IsMatch(code, "Prospector|MOLE|Golem|Arrastra|Vulture|Reclaimer|Fortune|Salvation", RegexOptions.IgnoreCase) ? "work" : null;
+    public static string? Page(string code) => Regex.IsMatch(code, "Prospector|MOLE|Golem|Arrastra|Vulture|Reclaimer|Fortune|Salvation", RegexOptions.IgnoreCase) ? "work" : null;
 
     public void Dispose() => timer.Dispose();
 }

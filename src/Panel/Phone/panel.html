@@ -20,7 +20,7 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--bg); color: var(--text); font: 600 15px/1.2 var(--font); letter-spacing: .6px; }
-  body { display: grid; height: 100dvh; grid-template-rows: auto auto minmax(0, 1fr);
+  body { display: grid; height: 100dvh; grid-template-rows: auto auto auto minmax(0, 1fr);
     padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     background: linear-gradient(#35e3f008 1px, transparent 1px) 0 0 / 100% 24px, linear-gradient(90deg, #35e3f008 1px, transparent 1px) 0 0 / 24px 100%, radial-gradient(120% 90% at 50% -20%, #0d2a33 0%, var(--bg) 65%); }
 
@@ -53,7 +53,20 @@
   .tab[aria-selected=true] { color: var(--text); background: linear-gradient(#11606b, #0a3b43); box-shadow: inset 0 0 0 1.5px var(--cyan), inset 0 0 14px #35e3f055; text-shadow: 0 0 8px var(--glow); }
 
   /* The keys fill what's left of the screen, as many rows as the page needs. */
-  #deck { min-height: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  /* What the game reports, over the buttons: mode, warnings, speed, fuel, shields and hull. */
+  #strip { grid-row: 3; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 8px; }
+  #strip::-webkit-scrollbar { display: none; }
+  #strip[hidden] { display: none; }
+  .gauge { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 1px solid var(--edge2); background: var(--face2); color: var(--text2);
+    font: 700 12.5px var(--font); letter-spacing: 1.2px; text-transform: uppercase; clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+  .gauge b { color: var(--text); font-weight: 700; }
+  .gauge.low b, .gauge.low { color: var(--warn); }
+  .gauge.bad b { color: var(--bad); }
+  .gauge.mode { color: var(--cyan); border-color: var(--cyan); }
+  .gauge.warn { color: var(--bg); background: var(--warn); border-color: var(--warn); }
+  .gauge.warn.major { background: var(--bad); border-color: var(--bad); }
+  .gauge.blink { animation: blink 1s steps(1) infinite; }
+  #deck { grid-row: 4; min-height: 0; display: grid; gap: 6px; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
   #deck.scroll { overflow-y: auto; grid-auto-rows: var(--row, 76px); }
   /* A set number of rows: whole rows at a time when the page has more. */
   #deck.scroll.rows { scroll-snap-type: y mandatory; }
@@ -151,7 +164,7 @@
   #grid .choices { display: flex; flex-wrap: wrap; gap: 5px; }
   #grid .choices .tool { min-width: 38px; padding: 0 8px; }
   #gridnow { margin-top: 12px; font-size: 13px; color: var(--text2); letter-spacing: 1px; }
-  #banner { grid-row: 3; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
+  #banner { grid-row: 4; align-self: center; justify-self: center; max-width: 420px; text-align: center; color: var(--text2); letter-spacing: 1.4px; text-transform: uppercase; }
   #banner[hidden] { display: none; }
   video { position: fixed; width: 1px; height: 1px; opacity: .01; pointer-events: none; }
 </style>
@@ -166,6 +179,7 @@
   <button class="tool" id="reset" title="Put all lamps out">RESET</button>
 </header>
 <nav id="tabs" role="tablist"></nav>
+<div id="strip" hidden></div>
 <main id="deck"></main>
 <section id="ships" hidden><h2>Ships you've flown<button class="tool" id="closeships">CLOSE</button></h2><div id="shiplist"></div></section>
 <section id="grid" hidden>
@@ -248,7 +262,7 @@ const P = {
 };
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name] || P.power}"/></svg>`;
 
-let state = null, page = remembered("page", "flight"), lampMode = false, editing = false, failures = 0, lastShip;
+let state = null, page = remembered("page", "flight"), lampMode = false, editing = false, failures = 0, lastShip, lastMode;
 const armed = new Map();
 
 function toast(text) {
@@ -477,7 +491,9 @@ async function refresh() {
     failures = 0;
     // The PC was updated: this copy of the page may not understand its answers any more.
     if (state && next.version !== state.version) { location.reload(); return; }
-    const changed = !state || JSON.stringify(next) !== JSON.stringify(state);
+    // The game's readouts change all the time; only the rest redraws the buttons.
+    const withoutGame = o => JSON.stringify({ ...o, game: null });
+    const changed = !state || withoutGame(next) !== withoutGame(state);
     const pagesChanged = !state || JSON.stringify(next.pages) !== JSON.stringify(state.pages);
     state = next;
     $("banner").hidden = true;
@@ -494,6 +510,18 @@ async function refresh() {
         drawDeck();
       }
     }
+    // The seat's mode changed in the game (flight, combat, mining, salvage): its page opens once.
+    const mode = next.game ? next.game.page : null;
+    if (mode !== lastMode) {
+      lastMode = mode;
+      if (mode && !editing && next.pages.some(p => p.id === mode) && page !== mode) {
+        page = mode;
+        remember("page", page);
+        drawTabs();
+        drawDeck();
+      }
+    }
+    drawStrip();
     if (!$("ships").hidden) drawShips();
     // Not while a key is held or moved: redrawing would drop the finger's key.
     if (changed && !document.querySelector(".key.down") && !drag.el) {
@@ -506,6 +534,26 @@ async function refresh() {
     // Quicker while the game reports its lamps, so a switch flipped in the cockpit shows soon.
     setTimeout(refresh, document.hidden ? 5000 : state && state.telemetry ? 500 : 1500);
   }
+}
+
+function drawStrip() {
+  const g = state && state.game, strip = $("strip");
+  if (!g || !g.vehicle) { strip.hidden = true; return; }
+  const items = [];
+  if (g.master) items.push({ cls: g.spooled ? "mode" : "mode low", text: g.master + (g.spooled ? "" : " …") });
+  for (const w of g.warnings || []) items.push({ cls: "warn" + (w.major ? " major" : "") + (w.flashing ? " blink" : ""), text: w.name });
+  if (g.quantum && g.quantum !== "OFF") items.push({ cls: g.quantum === "READY" ? "mode" : "low", text: "QT " + g.quantum });
+  if (g.speed != null) items.push({ label: "SPD", value: Math.round(g.speed) + " m/s" });
+  for (const [label, v] of [["H₂", g.fuel], ["QT fuel", g.quantumFuel], ["SHD", g.shields], ["Hull", g.hull]])
+    if (v != null) items.push({ label, value: Math.round(v * 100) + "%", cls: v < .15 ? "bad" : v < .35 ? "low" : "" });
+  strip.replaceChildren(...items.map(i => {
+    const el = document.createElement("span");
+    el.className = "gauge " + (i.cls || "");
+    if (i.text) el.textContent = i.text;
+    else { el.textContent = i.label + " "; const b = document.createElement("b"); b.textContent = i.value; el.append(b); }
+    return el;
+  }));
+  strip.hidden = false;
 }
 
 $("lampmode").onclick = () => {

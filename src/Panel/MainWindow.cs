@@ -32,8 +32,9 @@ public sealed class MainWindow : Window
     readonly Telemetry telemetry;
     readonly TextBlock telemetryStatus = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
     HudWindow? hud;
+    ShipModels? shipModels;
     readonly ComboBox hudScreen = new() { MinWidth = 260 };
-    Border? hudButton;
+    Border? hudButton, hudMinimise;
 
     readonly Image code = new() { Width = 176, Height = 176 };
     readonly Border codeFrame;
@@ -419,6 +420,20 @@ public sealed class MainWindow : Window
             settings.Save();
             telemetry.Retry();
         };
+        var modePages = new Switch(settings.ModePages, "Open the Flight, Combat or Mining & Salvage page when the seat's mode changes in the game");
+        modePages.Changed += on =>
+        {
+            settings.ModePages = on;
+            settings.Save();
+        };
+        var modeRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { modePages, Navy.Label("Switch the phone's page with the seat's mode (flight, combat, mining, salvage)", 12.5, Navy.Text2) } };
+        var holograms = new Switch(settings.Holograms, "Draw the ship you're in from the RSI website's Holoviewer model, downloaded once per ship (a few MB)");
+        holograms.Changed += on =>
+        {
+            settings.Holograms = on;
+            settings.Save();
+        };
+        var hologramRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { holograms, Navy.Label("HUD hologram from the ship's RSI Holoviewer model", 12.5, Navy.Text2) } };
         var telemetryHead = new DockPanel();
         DockPanel.SetDock(useTelemetry, Dock.Right);
         telemetryHead.Children.Add(useTelemetry);
@@ -457,6 +472,16 @@ public sealed class MainWindow : Window
                 }
             }
         };
+        hudMinimise = Navy.Button("Minimise", () =>
+        {
+            if (hud == null)
+                return;
+            if (hud.WindowState == WindowState.Minimized)
+                hud.Restore(settings.HudFullScreen);
+            else
+                hud.Minimise();
+        }, "Minimise the HUD, or bring it back");
+        hudMinimise.IsVisible = false;
         var hudFull = new Switch(settings.HudFullScreen, "Fill the whole monitor");
         hudFull.Changed += on =>
         {
@@ -467,12 +492,12 @@ public sealed class MainWindow : Window
         var hudRow = new WrapPanel
         {
             Orientation = Orientation.Horizontal, ItemSpacing = 12, LineSpacing = 8,
-            Children = { hudButton, hudScreen, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { hudFull, Navy.Label("Full screen", 12.5, Navy.Text2) } } }
+            Children = { hudButton, hudMinimise, hudScreen, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { hudFull, Navy.Label("Full screen", 12.5, Navy.Text2) } } }
         };
-        var telemetryCard = Navy.Card("Game telemetry", telemetryHead, telemetryStatus, passphraseRow,
+        var telemetryCard = Navy.Card("Game telemetry", telemetryHead, telemetryStatus, passphraseRow, modeRow, hologramRow,
             Navy.Label("HUD on another monitor", 13, Navy.Text), hudRow,
             Navy.Note("The HUD shows flight, ship, quantum travel, the warning panel, power, your vitals and the tracked contract, from the game's telemetry. It opens without taking the game's focus. Double-click it or press F11 for full screen; Escape leaves full screen."),
-            Navy.Note("Star Citizen reports what the ship's switches are (power, engines, shields, weapons, gear, decoupled, gimbal lock, lights, night vision, door locks) to programs on this PC. Turn it on in the game: Options, Comms, FOIP, VR & Head Tracking, Game Telemetry, and make a passphrase there. The panel reads the passphrase from the game's profile by itself. Lamps the game doesn't report work as before. The panel only reads; presses still go through the keyboard, and nothing leaves this PC."),
+            Navy.Note("Star Citizen reports what the ship's switches are (power, engines, shields, weapons, gear, decoupled, gimbal lock, lights, night vision, door locks) to programs on this PC. The phone also shows the ship's mode, warnings, speed, fuel, shields and hull over its buttons. Turn it on in the game: Options, Comms, FOIP, VR & Head Tracking, Game Telemetry, and make a passphrase there. The panel reads the passphrase from the game's profile by itself. Lamps the game doesn't report work as before. The panel only reads; presses still go through the keyboard, and nothing leaves this PC."),
             Navy.Note("Arno's SC Panel is an independent, unofficial project, not made or endorsed by Cloud Imperium Games."));
 
         return Scrolled(new StackPanel { Spacing = 12, Children = { Navy.Title("Phone", "Your phone as a control panel for Star Citizen, over your home Wi-Fi."), connect, game, telemetryCard } });
@@ -594,7 +619,7 @@ public sealed class MainWindow : Window
         if (hud != null)
             return;
         var screen = Screens.All.FirstOrDefault(s => $"{s.Bounds.X},{s.Bounds.Y}" == (hudScreen.SelectedItem as ComboBoxItem)?.Tag as string);
-        hud = new HudWindow(telemetry);
+        hud = new HudWindow(telemetry, shipModels ??= new ShipModels(settings, Version));
         hud.Closed += (_, _) =>
         {
             hud = null;
@@ -619,6 +644,12 @@ public sealed class MainWindow : Window
 
     void UpdatePhone()
     {
+        if (hudMinimise != null)
+        {
+            hudMinimise.IsVisible = hud != null;
+            if (hudMinimise.Child is TextBlock minimiseText)
+                minimiseText.Text = hud?.WindowState == WindowState.Minimized ? "Show HUD" : "Minimise";
+        }
         telemetryStatus.Text = telemetry.Describe();
         telemetryStatus.Foreground = telemetry.State switch { TelemetryState.Connected => Navy.Success, TelemetryState.Refused => Navy.Danger, TelemetryState.Off => Navy.Text2, _ => Navy.Warning };
         string? url = phone.Link;

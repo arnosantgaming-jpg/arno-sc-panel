@@ -54,6 +54,14 @@ lamps for Power, Engines, Shields, Weapons, Landing Gear (blinking while it move
 Gimbal Lock, Lights, Night Vision and Door Locks follow the game, even after a key pressed on
 the keyboard or a switch flipped in the cockpit. The other lamps work as before.
 
+The phone also follows the game in other ways:
+
+- **Status strip** over the buttons: NAV/SCM, any lit warnings (flashing as in the cockpit),
+  quantum drive state, speed, hydrogen and quantum fuel, shields and hull, amber or red when low.
+- **Ship name** straight from the game, as soon as you sit down.
+- **Pages by seat mode:** switching the seat to flight, combat, scanning, mining or salvage opens
+  the matching page once; you can leave it. Turn it off under **Game telemetry** on the PC.
+
 1. In the game: **Options → Comms, FOIP, VR & Head Tracking**, turn on **Game Telemetry** and
    make a passphrase.
 2. The PC app reads the passphrase from the game's player profile by itself. Its Phone page
@@ -61,11 +69,22 @@ the keyboard or a switch flipped in the cockpit. The other lamps work as before.
    passphrase there.
 
 **HUD on another monitor:** **Open HUD** under **Game telemetry** opens a window of the
-game's readouts on the monitor you choose: speed, heading, altitude, G and boost; hull, shields
+game's readouts on the monitor you choose, laid out as a ship info screen: tabs along the top
+light up with your seat's mode, and the ship you're in is drawn in the middle as a hologram, from
+above, north up: it turns with your heading, raises or dips its nose as you climb or dive,
+and banks into turns (the game sends no attitude, so the climb comes from your vertical speed
+and the bank from how fast you're turning), with its hull and shield arcs at its sides and an arc per shield face in the Shields panel.
+The hologram is the ship's own model from the RSI website's Holoviewer: the panel downloads it
+once per ship (a few MB) and keeps only its outline in its folder, under `holograms`. Turn
+**HUD hologram from the ship's RSI Holoviewer model** off to use one fighter shape for every
+ship. The models are Cloud Imperium's; they're fetched from their site and drawn on your PC,
+never shared. The readouts: speed, heading, altitude, G and boost; hull, shields
 (per side), hydrogen and quantum fuel; quantum travel with its destination and time left; the
 warning panel and power; your health, oxygen and temperature; location, armistice and
 CrimeStat; countermeasures, aUEC and the tracked contract. It opens without taking focus from
-the game. Double-click it or press F11 for full screen, Escape to leave it. It reopens where it
+the game. Move the mouse over it for buttons to minimise it, switch full screen or close it;
+**Minimise** in the PC app does the same. Double-click it or press F11 for full screen, Escape to
+leave it. It reopens where it
 was when the panel starts.
 
 The panel only reads the telemetry; presses still go through the keyboard. It stays on your
