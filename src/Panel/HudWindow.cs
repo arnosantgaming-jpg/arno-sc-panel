@@ -55,9 +55,9 @@ public sealed class HudWindow : Window
         Place(page, OverviewPanel(), 10, 76, 410, 250);
         Place(page, StatusPanel(), 10, 338, 410, 304);
         Place(page, CentrePanel(), 432, 76, 736, 566);
-        Place(page, ShieldsPanel(), 1180, 76, 410, 250);
-        Place(page, WarningsPanel(), 1180, 338, 410, 176);
-        Place(page, ContractPanel(), 1180, 526, 410, 116);
+        Place(page, ShieldsPanel(), 1180, 76, 410, 300);
+        Place(page, WarningsPanel(), 1180, 388, 410, 150);
+        Place(page, ContractPanel(), 1180, 550, 410, 92);
         double x = 10;
         foreach (var (panel, width) in new (Control, double)[] { (FlightPanel(), 372), (QuantumPanel(), 330), (FuelPanel(), 280), (PilotPanel(), 290), (CombatPanel(), 268) })
         {
@@ -179,7 +179,7 @@ public sealed class HudWindow : Window
     }, act, tip);
 
     /// <summary>A panel: cut corners, a lit edge, and a heading strip with its title.</summary>
-    static Control Panel(string? title, Control content, string? icon = null)
+    static Control Panel(string? title, Control content, string? icon = null, Control? aside = null)
     {
         var frame = new Frame { Titled = title != null };
         var dock = new DockPanel();
@@ -194,8 +194,17 @@ public sealed class HudWindow : Window
                     new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeight.Bold, Foreground = Text, LetterSpacing = 0.5, VerticalAlignment = VerticalAlignment.Center }
                 }
             };
-            DockPanel.SetDock(heading, Avalonia.Controls.Dock.Top);
-            dock.Children.Add(heading);
+            Control top = heading;
+            if (aside != null)
+            {
+                // Something small at the right end of the title strip.
+                aside.Margin = new Thickness(0, 0, 16, 10);
+                aside.VerticalAlignment = VerticalAlignment.Center;
+                aside.HorizontalAlignment = HorizontalAlignment.Right;
+                top = new Avalonia.Controls.Panel { Children = { heading, aside } };
+            }
+            DockPanel.SetDock(top, Avalonia.Controls.Dock.Top);
+            dock.Children.Add(top);
         }
         content.Margin = new Thickness(18, title == null ? 14 : 0, 18, 12);
         dock.Children.Add(content);
@@ -457,31 +466,62 @@ public sealed class HudWindow : Window
 
     // ---------------------------------------------------------------- right
 
+    /// <summary>The Power index of the shield generator in <see cref="HudState.PowerNames"/>.</summary>
+    const int ShieldGenerator = 7;
+
+    static IBrush DefenseColor(float v) => v < 0.25f ? Red : v < 0.5f ? Amber : Cyan;
+
+    /// <summary>The shields as on the SC Telemetry Dashboard: the ship's hologram inside a ring of an
+    /// arc per face, a legend of the faces under it, and the total at the end of the title strip.</summary>
     Control ShieldsPanel()
     {
-        var names = new[] { "F", "B", "L", "R" };
-        var rows = new StackPanel { Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+        static bool? Powered(HudState h) => h.InVehicle && h.Power is { } power && power.Length > ShieldGenerator ? power[ShieldGenerator] : null;
+
+        var totalName = new TextBlock { Text = "TOTAL", FontSize = 13, Foreground = Dim, VerticalAlignment = VerticalAlignment.Center };
+        var total = new TextBlock { FontSize = 18, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center, MinWidth = 52, TextAlignment = TextAlignment.Right, FontFeatures = FontFeatureCollection.Parse("tnum") };
+        updates.Add(hud =>
+        {
+            bool off = hud == null || !hud.InVehicle || Powered(hud) == false;
+            float? level = hud?.Shields is { } v && float.IsFinite(v) ? Math.Clamp(v, 0, 1) : null;
+            total.Text = hud?.InVehicle != true ? "--" : Powered(hud) == false ? "OFF" : level is { } l ? $"{l * 100:0}%" : "--";
+            total.Foreground = off || level == null ? Faint : DefenseColor(level.Value);
+        });
+        var aside = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { totalName, total } };
+
+        // A cell per face: four (front, back, left, right), two (front, back), or as many as there are.
+        var legend = new UniformGrid { Rows = 1, Height = 42 };
+        var cells = new List<(TextBlock Name, TextBlock Value, StackPanel Cell)>();
         for (int i = 0; i < 4; i++)
         {
-            int index = i;
-            var number = new TextBlock { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Text, Width = 54 };
-            var name = new TextBlock { Text = names[i], FontSize = 16, Foreground = Cyan, Width = 22 };
-            float? Face(HudState h) => h.InVehicle && h.ShieldFaces.Length == 4 ? h.ShieldFaces[index] : h.InVehicle && h.ShieldFaces.Length == 2 && index < 2 ? h.ShieldFaces[index] : null;
-            updates.Add(hud => number.Text = hud != null && Face(hud) is { } v ? $"{v * 100:0}%" : "--");
-            var bar = Bar(Face, null, 9);
-            bar.VerticalAlignment = VerticalAlignment.Center;
-            var row = new DockPanel { Children = { name, number, bar } };
-            DockPanel.SetDock(name, Avalonia.Controls.Dock.Left);
-            DockPanel.SetDock(number, Avalonia.Controls.Dock.Left);
-            rows.Children.Add(row);
+            var name = new TextBlock { FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = Dim, LetterSpacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
+            var value = new TextBlock { FontSize = 17, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center, FontFeatures = FontFeatureCollection.Parse("tnum") };
+            var cell = new StackPanel { Children = { name, value } };
+            cells.Add((name, value, cell));
+            legend.Children.Add(cell);
         }
-        shieldView.Width = 170;
-        shieldView.Height = 170;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), Children = { shieldView } };
-        rows.Margin = new Thickness(20, 0, 0, 0);
-        Grid.SetColumn(rows, 1);
-        grid.Children.Add(rows);
-        return IconPanel(HudIcons.Shield, "SHIELDS", grid);
+        updates.Add(hud =>
+        {
+            var faces = hud?.InVehicle == true ? hud.ShieldFaces : [];
+            int n = Math.Min(faces.Length, 4);
+            // The row keeps its room with no faces, so the ring stays the same size.
+            legend.Columns = Math.Max(n, 1);
+            bool powered = hud != null && Powered(hud) != false;
+            for (int i = 0; i < 4; i++)
+            {
+                var (name, value, cell) = cells[i];
+                cell.IsVisible = i < n;
+                if (i >= n)
+                    continue;
+                name.Text = n == 4 ? new[] { "FRONT", "BACK", "LEFT", "RIGHT" }[i] : n == 2 ? (i == 0 ? "FRONT" : "BACK") : $"FACE {i + 1}";
+                float v = float.IsFinite(faces[i]) ? Math.Clamp(faces[i], 0, 1) : 0;
+                value.Text = $"{v * 100:0}%";
+                value.Foreground = powered ? DefenseColor(v) : Faint;
+            }
+        });
+
+        DockPanel.SetDock(legend, Avalonia.Controls.Dock.Bottom);
+        shieldView.Margin = new Thickness(0, 0, 0, 6);
+        return Panel("SHIELDS", new DockPanel { Children = { legend, shieldView } }, HudIcons.Shield, aside);
     }
 
     Control WarningsPanel()

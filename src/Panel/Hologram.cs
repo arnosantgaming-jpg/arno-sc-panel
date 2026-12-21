@@ -22,13 +22,15 @@ public enum HologramView
 /// without one, it's one fighter shape. Its colour shows the hull's health.</summary>
 public sealed class Hologram : Control
 {
-    static readonly Color Cyan = Color.Parse("#35E3F0"), Amber = Color.Parse("#F2B94B"), Red = Color.Parse("#F05B65"), Grey = Color.Parse("#4A6070");
+    static readonly Color Track = Color.Parse("#11303D"), Cyan = Color.Parse("#35E3F0"), Amber = Color.Parse("#F2B94B"), Red = Color.Parse("#F05B65"), Grey = Color.Parse("#4A6070");
 
     readonly HologramView view;
     readonly DispatcherTimer? timer;
     readonly long start = Environment.TickCount64;
     float? hull, shields;
     float[] faces = [];
+    /// <summary>Whether the shield generator has power; null when the game doesn't say.</summary>
+    bool? shieldsPowered;
     bool inVehicle;
     bool flicker;
     ShipModel? model;
@@ -67,11 +69,15 @@ public sealed class Hologram : Control
         shields = inVehicle ? hud!.Shields : null;
         if (timer != null)
             Follow(hud);
-        faces = inVehicle ? hud!.ShieldFaces : [];
+        // Bad numbers from the game (NaN, infinities) count as empty, so they can't break the drawing.
+        faces = inVehicle ? hud!.ShieldFaces.Select(f => float.IsFinite(f) ? Math.Clamp(f, 0, 1) : 0).ToArray() : [];
+        if (shields is { } s && !float.IsFinite(s))
+            shields = 0;
+        shieldsPowered = inVehicle && hud!.Power is { } power && power.Length > ShieldGenerator ? power[ShieldGenerator] : null;
         // The still views draw again only when something they show changes.
         if (timer == null)
         {
-            string now = $"{inVehicle}|{hull:0.00}|{string.Join(",", faces.Select(f => f.ToString("0.00", CultureInfo.InvariantCulture)))}|{model?.Name}";
+            string now = $"{inVehicle}|{hull:0.00}|{shields:0.00}|{shieldsPowered}|{string.Join(",", faces.Select(f => f.ToString("0.00", CultureInfo.InvariantCulture)))}|{model?.Name}";
             if (now != drawn)
             {
                 drawn = now;
@@ -220,7 +226,8 @@ public sealed class Hologram : Control
                 (yaw, pitch, size, perspective) = (moving ? heading : 0.22 * Math.Sin(t * 0.35), 1.15, radius * 0.74, 6);
                 break;
             case HologramView.Shields:
-                (yaw, pitch, size, perspective) = (0, Math.PI / 2, radius * 0.52, 0);
+                // Inside the shield ring, clear of it.
+                (yaw, pitch, size, perspective) = (0, Math.PI / 2, ShieldRing(radius).Inner - 12, 0);
                 break;
             default:
                 (yaw, pitch, size, perspective) = (Math.PI / 2, 0.12, Math.Min(w / 2.1, h * 2), 0);
@@ -249,7 +256,9 @@ public sealed class Hologram : Control
         else if (view == HologramView.Shields)
             DrawShieldArcs(context, centre, radius);
 
-        if (model is { } ship)
+        if (view == HologramView.Shields && !inVehicle)
+            Text(context, "NO VEHICLE", centre, 13, Grey);
+        else if (model is { } ship)
             DrawModel(context, ship, Project, body, glow, view == HologramView.Top);
         else
         {
@@ -308,28 +317,61 @@ public sealed class Hologram : Control
         }
     }
 
-    /// <summary>An arc per shield face around the ship: front at the top, then right, back, left.</summary>
+    /// <summary>The Power index of the shield generator in <see cref="HudState.PowerNames"/>.</summary>
+    const int ShieldGenerator = 7;
+
+    /// <summary>The shield ring's radius (to the middle of its stroke), stroke and inside edge, for a view of this radius.</summary>
+    static (double Ring, double Thick, double Inner) ShieldRing(double radius)
+    {
+        double thick = Math.Max(10, radius * 0.19), ring = radius - thick / 2 - 2;
+        return (ring, thick, ring - thick / 2);
+    }
+
+    /// <summary>The shield ring, as on the SC Telemetry Dashboard: a thick ring split into an arc per
+    /// face (four: front at the top, back at the bottom, left, right; two: front and back halves;
+    /// otherwise spread evenly), each filled from its middle outwards by that face's strength over a
+    /// dark track. With no faces it's one ring filled round from the top by the total. Grey and
+    /// dashed when the shields have no power; just the track with no vehicle.</summary>
     void DrawShieldArcs(DrawingContext context, Point centre, double radius)
     {
-        double ring = radius * 0.84, width = radius * 0.13;
-        // Faces come front, back, left, right; clockwise from the top that's front, right, back, left.
-        int[] around = faces.Length == 4 ? [0, 3, 1, 2] : faces.Length == 2 ? [0, 1] : faces.Length == 1 ? [0] : [0, 3, 1, 2];
-        double span = Math.PI * 2 / around.Length;
-        for (int i = 0; i < around.Length; i++)
+        var (ring, thick, _) = ShieldRing(radius);
+        var track = Flat(Track, 1, thick);
+        if (!inVehicle)
         {
-            // Screen angles: 0 is right, so the top is -π/2.
-            double mid = -Math.PI / 2 + i * span, from = mid - span / 2 + 0.12, to = mid + span / 2 - 0.12;
-            Arc(context, centre, ring, from, to, Pen(Cyan, 0.12, width));
-            if (around[i] < faces.Length)
+            context.DrawEllipse(null, track, centre, ring, ring);
+            return;
+        }
+        if (shieldsPowered == false)
+        {
+            context.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(150, Grey.R, Grey.G, Grey.B)), thick, new DashStyle([0.35, 0.25], 0)), centre, ring, ring);
+            return;
+        }
+        static Color Level(float v) => v < 0.25f ? Red : v < 0.5f ? Amber : Cyan;
+        int n = faces.Length;
+        if (n == 0)
+        {
+            context.DrawEllipse(null, track, centre, ring, ring);
+            if (shields is { } total && total > 0.005f)
             {
-                float level = Math.Clamp(faces[around[i]], 0, 1);
-                Color color = level < 0.25f ? Red : level < 0.5f ? Amber : Cyan;
-                double half = (to - from) / 2 * level;
-                if (half > 0)
-                {
-                    Arc(context, centre, ring, mid - half, mid + half, Pen(color, 0.2, width + 8));
-                    Arc(context, centre, ring, mid - half, mid + half, Pen(color, 0.85, width));
-                }
+                float v = Math.Clamp(total, 0, 1);
+                Arc(context, centre, ring, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.Min(v, 0.9999f), Flat(Level(v), 0.9, thick));
+            }
+            else
+                Text(context, "NO SHIELDS", new Point(centre.X, centre.Y + ring - thick - 6), 11, Grey);
+            return;
+        }
+        // Faces come front, back, left, right; on screen 0 is right, so the top is -π/2.
+        double[] four = [-Math.PI / 2, Math.PI / 2, Math.PI, 0];
+        double gap = 10 * Math.PI / 180, span = Math.PI * 2 / n - gap;
+        for (int i = 0; i < n; i++)
+        {
+            double mid = n == 4 ? four[i] : -Math.PI / 2 + i * Math.PI * 2 / n;
+            Arc(context, centre, ring, mid - span / 2, mid + span / 2, track);
+            float v = Math.Clamp(faces[i], 0, 1);
+            if (v > 0.005f)
+            {
+                Arc(context, centre, ring, mid - span * v / 2, mid + span * v / 2, Flat(Level(v), 0.18, thick + 6));
+                Arc(context, centre, ring, mid - span * v / 2, mid + span * v / 2, Flat(Level(v), 0.92, thick));
             }
         }
     }
