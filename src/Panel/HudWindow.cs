@@ -469,7 +469,8 @@ public sealed class HudWindow : Window
     /// <summary>The Power index of the shield generator in <see cref="HudState.PowerNames"/>.</summary>
     const int ShieldGenerator = 7;
 
-    static IBrush DefenseColor(float v) => v < 0.25f ? Red : v < 0.5f ? Amber : Cyan;
+    /// <summary>Shields in two tones: cyan, the hologram's, and red under 25%.</summary>
+    static IBrush DefenseColor(float v) => v < 0.25f ? Red : Cyan;
 
     /// <summary>The shields as on the SC Telemetry Dashboard: the ship's hologram inside a ring of an
     /// arc per face, a legend of the faces under it, and the total at the end of the title strip.</summary>

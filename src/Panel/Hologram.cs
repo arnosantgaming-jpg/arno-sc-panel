@@ -327,7 +327,7 @@ public sealed class Hologram : Control
         return (ring, thick, ring - thick / 2);
     }
 
-    /// <summary>The shield ring, as on the SC Telemetry Dashboard: a thick ring split into an arc per
+    /// <summary>The shield ring, in two tones, cyan and red under 25%, as on the SC Telemetry Dashboard: a thick ring split into an arc per
     /// face (four: front at the top, back at the bottom, left, right; two: front and back halves;
     /// otherwise spread evenly), each filled from its middle outwards by that face's strength over a
     /// dark track. With no faces it's one ring filled round from the top by the total. Grey and
@@ -346,7 +346,7 @@ public sealed class Hologram : Control
             context.DrawEllipse(null, new Pen(new SolidColorBrush(Color.FromArgb(150, Grey.R, Grey.G, Grey.B)), thick, new DashStyle([0.35, 0.25], 0)), centre, ring, ring);
             return;
         }
-        static Color Level(float v) => v < 0.25f ? Red : v < 0.5f ? Amber : Cyan;
+        static Color Level(float v) => v < 0.25f ? Red : Cyan;
         int n = faces.Length;
         if (n == 0)
         {
